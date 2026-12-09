@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Research — EPI Labs</title>
-<link rel="stylesheet" href="style.css?v=39">
-<script src="script.js?v=39" defer></script>
+<link rel="stylesheet" href="style.css?v=40">
+<script src="script.js?v=40" defer></script>
 </head>
 <body>
 
@@ -25,6 +25,13 @@
   <p>Working notes from the lab. Each entry corresponds to one rung of the ladder we are climbing, and each rung is a single question that can be answered no.</p>
 
   <p class="lede">EPI Labs is a research lab betting against data. We study how little experience a robot needs to learn a predictive model of its own body &mdash; and how fast it can repair that model when the body wears, slips, or breaks.</p>
+
+  <a class="entry" href="body-or-world.html">
+    <div class="meta">Rung 8 &middot; Technical report &middot; December 2026</div>
+    <h3><span>Body or World? Two Negative Results</span></h3>
+    <p>A pretrained robot world model, RoboJEPA, run on real robot video and on a simulated Franka arm, then active probing on simulated Ant and humanoid walkers. None of it separated a change in the robot's own body from a change in the world. RoboJEPA's imagination error mostly tracks how much the picture changes, though it does use its action input. Body against world AUROC landed between 0.42 and 0.58 for the model in simulation, at 0.52 for its inferred gain, and between 0.479 and 0.678 for probing, the best being 0.678 against a bar of 0.80. Real video where stated, simulation otherwise, and no hardware of our own.</p>
+    <span class="entry-go">Read the report</span>
+  </a>
 
   <a class="entry" href="why-prediction-error-falls.html">
     <div class="meta">Rung 7 &middot; Technical report &middot; November 2026</div>

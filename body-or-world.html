@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Body or World? Two Negative Results &middot; EPI Labs</title>
+<meta name="description" content="A pretrained robot world model on real video, then active probing in simulation. Neither separated a change in a robot's own body from a change in the world. Rung 8 of EPI Labs' self model research.">
+<link rel="stylesheet" href="style.css?v=40">
+<script src="script.js?v=40" defer></script>
+</head>
+<body>
+
+<nav class="nav">
+  <a class="home" href="index.html">Home</a>
+  <a href="notes.html">Research</a>
+  <a href="mailto:viranium.labs@gmail.com">Contact</a>
+</nav>
+
+<article class="paper">
+
+<a class="back" href="notes.html">&larr; Research</a>
+
+<header class="mast">
+  <p class="eyebrow">Technical Report &middot; Self Model Research &middot; Rung 8</p>
+  <h1>Body or World? Two Negative Results</h1>
+  <p class="subtitle">A pretrained robot world model on real video, then active probing in simulation. Neither separated a change in the robot's own body from a change in the world.</p>
+  <div class="byline">
+    <span>DROID (real video)</span><span>MuJoCo and Brax (simulation)</span><span>December 2026</span><span>Armaan Sharma</span>
+  </div>
+</header>
+
+<div class="abstract">
+  <h2>Abstract</h2>
+  <p>Can a robot tell a change in its own body, such as a weak motor or a heavier link, from a change in the world, such as a push? Earlier simulated work in this series found plain prediction error a weak signal for that. This report tests two further ideas. The first is RoboJEPA, a large pretrained world model, run on real robot video from the public DROID dataset and on a simulated Franka arm. The second is active probing: adding a small known wiggle to one joint while a simulated Ant or humanoid walks, and measuring how the joint responds.</p>
+  <p>Both were negative. RoboJEPA's imagination error mostly tracks how much the picture changes. It does use its action input, so it notices when the hand does not move as told, but it cannot say whether the robot or the world is the cause. Scored by AUROC, where 0.5 is a coin flip and 1.0 is perfect separation, body against world landed between 0.42 and 0.58 for RoboJEPA's error in simulation and at 0.52 for its inferred gain. Probing landed between 0.479 and 0.678, the best being 0.678 on the Ant against a bar of 0.80. No hardware of our own was used.</p>
+</div>
+
+<div class="callout strong">
+  <span class="lbl">Status of this result</span>
+  <p>Read this as a research log of negative results, not a method that works. Everything involving a body change or a world event is simulation only: Phases 4 and 6 of the RoboJEPA probe and all of the active-probing work. The real-video parts (Phases 1, 2 and 5) use the public DROID dataset. No hardware of our own was used anywhere. Part 1 is exploratory apart from two pre-registered tests (Phases 5 and 6). The active-probing work was pre-registered, and its stop rule was written before the final run.</p>
+</div>
+
+<section>
+  <h2><span class="num">1</span>The question</h2>
+  <p>Earlier reports asked whether a robot can tell a change in its own body (a weak motor, a heavier link, a stiff or damped joint) from a change in the world (a push, a steady force, slippery ground, a heavier object). Simulated work on a soft pendulum, then on Brax Ant and humanoid walkers, found that plain prediction error is a weak signal for this.</p>
+  <p>RoboJEPA, a large latent world model trained on real robot data, was the next candidate. Its imagination error is how far its prediction of the next moment lands from what actually happens. The question was whether that error carries the body-versus-world information.</p>
+  <p>Two more terms. The <em>copy baseline</em> is the trivial guess that the next frame looks like the last real one. <em>Pre-registered</em> means the bar for success was written down before the data were looked at. Part 1 is the RoboJEPA probe, in seven phases. Part 2 is active probing in simulation, which the research repository calls Rung 13.</p>
+</section>
+
+<section>
+  <h2><span class="num">2</span>RoboJEPA, and what we ran</h2>
+  <p>RoboJEPA is by Zholus et al. at Meta FAIR (arXiv 2610.10515). It is a family of predictors, from 22M to 8B parameters, built on one frozen 2B-parameter video encoder (V-JEPA 2.1). The &ldquo;22M&rdquo; counts the predictor only. Its code and weights are licensed CC BY-NC-SA 4.0. We used them for non-commercial research and never redistributed the weights.</p>
+  <p>We ran the smallest model: the 22M predictor plus the encoder, whose file is 30.2 GB and must be downloaded again on every new GPU machine. It takes two camera views (an external camera and a wrist camera), the robot hand's position and gripper state, and an action signal. In the DROID data that action signal is the measured motion of the hand, not a command.</p>
+  <p>One rented A40 GPU was enough: 17.5 GB peak memory and about 50 minutes for the first full run including setup and the download, under $1 at roughly $0.40 to $0.50 per hour. Our pipeline reproduces the authors' own one-step error closely: 0.173 against their 0.185 on the external camera, and 0.289 against 0.291 on the wrist camera.</p>
+</section>
+
+<section>
+  <h2><span class="num">3</span>Imagination error on real robot video</h2>
+  <span class="tag">Real data &middot; Phase 1</span>
+  <p>We ran the model on 97 of the 102 held-out episodes of DROID, a public real-robot dataset recorded with a Franka arm. The five shortest episodes could not run, because the official loader needs at least 12.8 s, so they are missing from every number here.</p>
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/robojepa-horizon-growth.png" target="_blank" rel="noopener"><img src="/assets/robojepa-horizon-growth.png" alt="Two panels, external camera and wrist camera, of imagination error against prediction horizon from 0.8 to 6.4 seconds. On the wrist camera the RoboJEPA line sits well below the copy-last-frame line. On the external camera it sits slightly above it."></a></div>
+    <figcaption><b>Figure 1.</b> Imagination error against how far ahead the model predicts, on 97 held-out real DROID episodes. Mean and 95% confidence interval over episodes. Dashed gray: copy the last real frame. Error is an L1 distance in the encoder's feature space.</figcaption>
+  </figure>
+
+  <p>Error grows with the horizon, fastest over the first 1.6 s. Against the copy baseline the two cameras differ. On the wrist camera the model beats copying, by 19% at 0.8 s ahead and 27% at 6.4 s. On the external camera it is worse than copying at every horizon, 27% worse at 0.8 s, because most of that view is static and copying wins. Averaged over a whole episode, failed and successful episodes look the same.</p>
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/robojepa-examples-over-time.png" target="_blank" rel="noopener"><img src="/assets/robojepa-examples-over-time.png" alt="Ten small panels, one per held-out episode, each showing imagination error over time at four horizons. Longer horizons sit higher."></a></div>
+    <figcaption><b>Figure 2.</b> Imagination error over time in 10 randomly drawn real episodes, averaged over the two camera views, at horizons of 0.8, 1.6, 3.2 and 6.4 s. Each panel is one episode, labelled success or failure.</figcaption>
+  </figure>
+
+</section>
+
+<section>
+  <h2><span class="num">4</span>Grasps, releases and failures</h2>
+  <span class="tag">Real data &middot; Phase 2</span>
+  <p>Does the error react to events? At grasps, wrist-camera error shows a small bump when the gripper closes. But the video itself changes about three times as much at that moment, and so does the copy baseline, so the bump reads as &ldquo;a lot of the picture changed&rdquo;, not &ldquo;the model was surprised&rdquo;. The model is also told the gripper is closing, since that is part of its input.</p>
+  <p>Releases are indistinguishable from random times. Failures show no difference between the last seconds of failed and successful episodes, though DROID does not record when a failure happens, so that test is weak. Contact could not be tested at all: DROID has no force or touch data.</p>
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/robojepa-grasp-aligned.png" target="_blank" rel="noopener"><img src="/assets/robojepa-grasp-aligned.png" alt="Nine panels. The top two rows show imagination error around the moment the gripper closes, for the external and wrist cameras at three horizons, against copy-last-frame and random times. The bottom row shows the gripper value, hand speed and real frame change, with no model involved."></a></div>
+    <figcaption><b>Figure 3.</b> Imagination error around the moment the gripper closes (a grasp), on real DROID episodes, relative to each episode's mean, at horizons of 0.8, 3.2 and 6.4 s. Blue: RoboJEPA 22M. Dashed gray: copy the last frame. Light band: random times in the same episodes. Bottom row: the gripper, hand speed and real frame change, with no model involved.</figcaption>
+  </figure>
+
+</section>
+
+<section>
+  <h2><span class="num">5</span>A simulator bridge</h2>
+  <span class="tag">Simulation only, with a real reference &middot; Phase 3</span>
+  <p>A MuJoCo Menagerie Franka arm can render episodes in the exact DROID file layout, so the same model can be run on simulated video (Figure 4). In plain simulated scenes the model was not much better than copying.</p>
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/robojepa-sim-frames.png" target="_blank" rel="noopener"><img src="/assets/robojepa-sim-frames.png" alt="Two rows of external-camera frames and two rows of wrist-camera frames from one simulated Franka episode, twenty time steps in all, showing the arm reaching for a red cube, holding it and letting go."></a></div>
+    <figcaption><b>Figure 4.</b> A simulated Franka Panda from MuJoCo Menagerie written as one DROID-format episode: all 20 world-model steps, 0.8 s apart, in both camera views. Grip is the gripper value, 0 open and 1 closed. Simulation only.</figcaption>
+  </figure>
+
+  <p>We then made the scene closer to DROID: a Robotiq gripper, 16:9 video, DROID-like cameras, clutter and teleoperation-like motion. The wrist view became usable. The model beat copying at every horizon, at 0.97 of the copy error at 0.8 s and 0.86 at 6.4 s, against 0.81 and 0.73 on real data. The external view got worse, with the model losing to copying by 1.7 to 2.8 times, so later simulated tests used the wrist view only.</p>
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/robojepa-sim-vs-real.png" target="_blank" rel="noopener"><img src="/assets/robojepa-sim-vs-real.png" alt="Two panels of model error divided by copy-last-frame error against horizon. On the wrist camera the lines sit near or below 1.0. On the external camera all lines sit above 1.0, the simulated ones highest."></a></div>
+    <figcaption><b>Figure 5.</b> Model error divided by copy-last-frame error; below the dotted line at 1.0 the model beats copying. Gray: the 97 real DROID episodes. Blue: 20 plain Menagerie Franka episodes. Orange: 20 episodes in a DROID-like scene. Mean and 95% confidence interval over episodes. The blue and orange lines are simulation only.</figcaption>
+  </figure>
+
+  <p>A forgetting experiment, which would fine-tune the model on new robot data and check whether its old performance drops, looks feasible with the public Stanford HYDRA dataset, which is not in RoboJEPA's training data. We estimated 4.5 to 5 A40 hours (about $2 to $3) plus a data converter we would have to write. It was not run.</p>
+</section>
+
+<section>
+  <h2><span class="num">6</span>Body against world, in simulation</h2>
+  <span class="tag">Simulation only &middot; Phase 4</span>
+  <p>We rendered 20 simulated base episodes seven ways each, with identical commands: no change, three body changes (a weak motor, a heavy link, a damped joint) and three world events (a shove, a push, a payload).</p>
+  <p>The result was no separation. AUROC for body against world was 0.42 to 0.58 across both action inputs and both horizons, with or without correcting for how much the image changed. The error simply ranked events by how far the hand moved: a push (28 cm) and a weak motor (4 cm) raised it clearly, and the others barely.</p>
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/robojepa-body-vs-world.png" target="_blank" rel="noopener"><img src="/assets/robojepa-body-vs-world.png" alt="Four panels of change in wrist-camera imagination error after onset for six events, three body changes drawn solid and three world events drawn dashed. The push rises most, the weak motor rises clearly, and the other four stay low."></a></div>
+    <figcaption><b>Figure 6.</b> Change in wrist-camera imagination error after a body change (solid) or a world event (dashed), against an identical unchanged twin. Mean over 20 base episodes. Rows are the two action inputs and columns are two horizons. Before the dotted line nothing has happened yet. Simulation only.</figcaption>
+  </figure>
+
+  <p>Two limits. Video compression leaks each event slightly into the frames just before it, which sets a noise floor, and the smaller events sit at that floor. And an audit found no bug in the commanded-versus-measured comparison, but that comparison changed five things at once, so it is not a clean test.</p>
+</section>
+
+<section>
+  <h2><span class="num">7</span>Does the model use its action input?</h2>
+  <span class="tag">Real data &middot; pre-registered &middot; Phase 5</span>
+  <p>If the model leans on its action input, it should notice when the hand does not move as that input says. We tested this on real held-out DROID windows, with the bar written in advance.</p>
+  <p>It does. Shuffling the arm actions erased 0.66 of the model's advantage over copying (95% confidence interval 0.62 to 0.71), at 0.8 s on the wrist camera, against a pre-registered bar of 0.25. The true actions beat the shuffled ones in 99% of windows. Telling the model that the gripper stays open during a real grasp raised wrist error by 0.040 (95% CI 0.038 to 0.043) at the moment of closing. The external camera is much less sensitive.</p>
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/robojepa-action-flip.png" target="_blank" rel="noopener"><img src="/assets/robojepa-action-flip.png" alt="Left, wrist error against horizon for true actions, shuffled arm actions, null arm actions and shifted actions, with copy-last-frame above them all. True actions give the lowest error. Right, two bars of extra wrist error when the gripper flip is hidden, for grasp and release."></a></div>
+    <figcaption><b>Figure 7.</b> Left: wrist error against horizon on real held-out DROID windows when the model gets the true actions (A), shuffled arm actions (C), a null arm action (D) or actions shifted by 4 steps (E). Mean and 95% confidence interval over episodes. Right: extra wrist error in the frame after the gripper flips, when the model is told the gripper stays open (grasp) or stays closed (release).</figcaption>
+  </figure>
+
+  <p>What this means: the model notices when the hand does not move the way its action input says. That is a signal that what was commanded and what happened differ, not a signal of why. It explains why the push and the weak motor in Phase 4 both raised error.</p>
+</section>
+
+<section>
+  <h2><span class="num">8</span>Can the model infer the body's gain?</h2>
+  <span class="tag">Simulation only &middot; pre-registered &middot; Phase 6</span>
+  <p>The idea: find the scaling of the commanded motion, the gain, that best explains the next wrist frame. A body fault should show up as a drop in that gain, and a world event should not. We re-tuned the events so that each moves the hand about 4 cm. A payload event could only reach 0.9 cm before the cube slipped.</p>
+  <p>It did not work. The body-against-world AUROC of the inferred gain was 0.52 (95% CI 0.42 to 0.62), against a pre-registered bar of 0.75. The reason is that the model's one-step error barely changes with the scale of the command, about 1% across a gain of 0 to 1.5, so the inferred gain is mostly noise. Even the true per-step gain separates the events poorly in this simulation (AUROC 0.55).</p>
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/robojepa-gain-inference.png" target="_blank" rel="noopener"><img src="/assets/robojepa-gain-inference.png" alt="Scatter of peak inferred extra motion against median inferred gain for healthy twins, body faults and world events. The three groups overlap heavily."></a></div>
+    <figcaption><b>Figure 8.</b> One dot per simulated episode: the median inferred gain after onset against the peak extra motion inferred, for healthy twins (gray, 20), body faults (orange, 60) and world events (blue, 60). The dashed line marks where body faults were predicted to fall, below a gain of 0.85. The groups overlap. Simulation only.</figcaption>
+  </figure>
+
+</section>
+
+<section>
+  <h2><span class="num">9</span>Active probing in simulation</h2>
+  <span class="tag">Simulation only &middot; pre-registered &middot; Rung 13 in the repository</span>
+  <p>After RoboJEPA's passive error failed to separate body from world, the next idea was to probe actively. The robot adds a small known wiggle (5% of its action range) to one joint group while it walks, in simulation on a Brax Ant and a humanoid, and measures how that joint responds, in gain and phase. This first step uses physics alone, with no learned model. The reasoning was that if even this oracle cannot separate body from world, a learned version cannot either.</p>
+  <p>The bar for a go was set in advance: body-against-world AUROC of at least 0.80, with the lower end of its 95% confidence interval above 0.60, on each robot, and the probe must not cause more than 5 percentage points of extra falls.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>step</th><th>what changed</th><th>Ant AUROC (95% CI)</th><th>humanoid AUROC (95% CI)</th><th>decision</th></tr></thead>
+      <tbody>
+        <tr><td>Step 1</td><td>Pre-registered design</td><td class="nw">0.492<br>(0.401 to 0.584)</td><td class="nw">0.506<br>(0.421 to 0.592)</td><td>No-go</td></tr>
+        <tr><td>Step 2</td><td>Shorter measurement window, fresh seeds</td><td class="nw">0.678<br>(0.594 to 0.755)</td><td class="nw">0.493<br>(0.408 to 0.580)</td><td>No-go</td></tr>
+        <tr><td>Rung 13b</td><td>Probe legs only while the foot is in the air; each joint group scored against its own healthy spread</td><td class="nw">0.496<br>(0.402 to 0.589)</td><td class="nw">0.479<br>(0.393 to 0.566)</td><td>No-go; stop rule triggered</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 1.</b> Active-probe results in simulation, body against world. The bar for a go was AUROC of at least 0.80 with the lower end of the 95% CI above 0.60, on each robot.</figcaption>
+  </figure>
+
+  <p>Safety was never the problem: the probe changed the fall rate by at most 0.33 percentage points in any run. The reason it fails is that a healthy walking leg answers the same wiggle differently every time, depending on where in the step cycle the wiggle lands, and the wiggle itself shifts the gait. That natural variation is bigger than what the faults change.</p>
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/rung13-gain-ratio-step1.png" target="_blank" rel="noopener"><img src="/assets/rung13-gain-ratio-step1.png" alt="Two histograms, Ant on the left and humanoid on the right, of the log gain ratio for healthy walking, body faults and world events. The three distributions overlap almost completely."></a></div>
+    <figcaption><b>Figure 9.</b> Step 1: how joints responded to the probe, as the log of the response gain against a healthy reference, for healthy walking (gray), body faults (red) and world events (blue). Ant on the left, humanoid on the right. The three overlap. Simulation only.</figcaption>
+  </figure>
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/rung13-gain-ratio-step2.png" target="_blank" rel="noopener"><img src="/assets/rung13-gain-ratio-step2.png" alt="Two histograms, Ant on the left and humanoid on the right, of the log gain ratio for healthy walking, body faults and world events. The three distributions overlap heavily."></a></div>
+    <figcaption><b>Figure 10.</b> The same for step 2, with the shorter window and fresh seeds. Simulation only.</figcaption>
+  </figure>
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/rung13b-scores.png" target="_blank" rel="noopener"><img src="/assets/rung13b-scores.png" alt="Two histograms, Ant and humanoid, of episode scores for healthy, body-fault and world-event held-out episodes. The three overlap."></a></div>
+    <figcaption><b>Figure 11.</b> Rung 13b episode scores on held-out episodes; a higher score means further from healthy. The three groups overlap. Simulation only.</figcaption>
+  </figure>
+
+  <p>One hint, found after the decision and so exploratory: looking only at the faulted joint itself, large faults do show up. For a dead motor on the Ant the median z-score was &minus;2.76, where a z-score counts how many healthy spreads a value sits from the healthy average, and 72% of cases were below &minus;2. The overall score drowned this out. It is a hint for a different design, not evidence that probing works.</p>
+  <p>Under the stop rule written before Rung 13b ran, this ends the simulation track for body-versus-world attribution. The suggested next test belongs on real hardware with motor current sensing.</p>
+</section>
+
+<section>
+  <h2><span class="num">10</span>What this adds up to</h2>
+  <ol>
+    <li>RoboJEPA runs cheaply, under $1 per run on one rented GPU, and reproduces the authors' numbers on held-out real robot video.</li>
+    <li>Its imagination error mostly tracks how much the picture changed. It does use its action input, so it notices when the hand does not move as told, but it cannot say whether the cause is the robot or the world.</li>
+    <li>No attempt to separate body changes from world events worked, passive (RoboJEPA error, inferred gain) or active (probing in simulation). Most landed near a coin flip. The best was 0.678, on the Ant in step 2 of the active-probing work, against a bar of 0.80.</li>
+    <li>These are honest negative results. The simulation-only line of this research is closed by its own pre-registered stop rule, and the next step would need real hardware.</li>
+  </ol>
+</section>
+
+<section>
+  <h2><span class="num">11</span>Limitations</h2>
+  <div class="limitation"><div class="n">1</div><p><b>No hardware of our own.</b> The real-robot results come from a public dataset recorded by others. Every body change and world event here is simulated.</p></div>
+  <div class="limitation"><div class="n">2</div><p><b>One model, one robot, one lab.</b> One model size (22M), one robot type (Franka), one lab's held-out set.</p></div>
+  <div class="limitation"><div class="n">3</div><p><b>Feature space, not pixels.</b> Error is measured in the encoder's feature space. The two cameras have different typical error levels, so raw numbers should not be compared across them.</p></div>
+  <div class="limitation"><div class="n">4</div><p><b>Coarse time steps.</b> Predictions step in 0.8 s increments, so anything faster is smeared.</p></div>
+  <div class="limitation"><div class="n">5</div><p><b>Weak tests on real data.</b> DROID does not record when a failure happens and has no force or touch data, so the failure test is weak and contact could not be tested. Five of the 102 held-out episodes were too short to run.</p></div>
+  <div class="limitation"><div class="n">6</div><p><b>A noise floor in Phase 4.</b> Video compression leaks each event slightly into the frames before it, and the commanded-versus-measured comparison changed five things at once, so it is not a clean test.</p></div>
+  <div class="limitation"><div class="n">7</div><p><b>Simulated scenes are not DROID.</b> Even in the DROID-like scene the external view lost to copying by 1.7 to 2.8 times, so the simulated tests use the wrist view only.</p></div>
+  <div class="limitation"><div class="n">8</div><p><b>The Rung 13 hint is after the fact.</b> The faulted-joint result was found after the decision, so it is exploratory and not evidence that probing works.</p></div>
+  <div class="limitation"><div class="n">9</div><p><b>Physics-only probe.</b> The active-probing work used no learned model, and its stop rule ends only the simulation track. Whether real hardware with motor current sensing changes the picture is untested.</p></div>
+</section>
+
+<section>
+  <h2><span class="num">12</span>Reproducibility</h2>
+  <div class="repro">repo: https://github.com/probnotas/self-model-research<br>
+branch: claude/surprise-attribution-experiment-ivcvjp<br>
+part 1: probes/robojepa/ (figures in probes/robojepa/figs/)<br>
+part 2: rung13/ (figures in rung13/figs/, rung13/figs_step2/, rung13/figs_13b/)<br>
+model: RoboJEPA 22M predictor on the frozen 2B V-JEPA 2.1 encoder<br>
+compute: one rented A40 GPU, 17.5 GB peak memory</div>
+  <p style="margin-top:16px;">RoboJEPA's code and weights are licensed CC BY-NC-SA 4.0. We used them for non-commercial research and never redistributed the weights. The 30.2 GB encoder file has to be downloaded again on every new GPU machine.</p>
+</section>
+
+<section>
+  <h2>References</h2>
+  <ul class="refs">
+    <li>Zholus et al., Meta FAIR. RoboJEPA. arXiv 2610.10515. Code and weights licensed CC BY-NC-SA 4.0.</li>
+  </ul>
+</section>
+
+<div class="paper-foot">
+  <span class="series-label">Self Model Research</span>
+  <ol class="series">
+    <li><span class="rung">Rung 1</span><a href="planner-hides-the-model.html">The Planner Hides the Model</a></li>
+    <li><span class="rung">Rung 2</span><a href="wrong-model-worse-than-none.html">A Wrong Model Is Worse Than None</a></li>
+    <li><span class="rung">Rung 3</span><a href="surprise-has-a-signature.html">Surprise Has a Signature</a></li>
+    <li><span class="rung">Rung 4</span><a href="the-margin-was-rigid.html">The Margin Was Rigid</a></li>
+    <li><span class="rung">Rung 5</span><a href="an-arc-of-elimination.html">An Arc of Elimination</a></li>
+    <li><span class="rung">Rung 6</span><a href="the-quiet-body.html">The Quiet Body</a></li>
+    <li><span class="rung">Rung 7</span><a href="why-prediction-error-falls.html">Why Prediction Error Falls When the Body Changes</a></li>
+    <li aria-current="page"><span class="rung">Rung 8</span><span class="current">Body or World? Two Negative Results <em>(this report)</em></span></li>
+  </ol>
+</div>
+</article>
+
+<footer>
+  <section class="band">
+    <canvas class="band-canvas" aria-hidden="true"></canvas>
+    <div class="band-inner">
+
+      <nav class="band-links">
+        <a href="index.html">Home</a>
+        <a href="notes.html">Research</a>
+        <a href="mailto:viranium.labs@gmail.com">Contact</a>
+      </nav>
+
+      <div class="band-foot">
+        <a class="band-logo" href="index.html"><img src="assets/logo.png" alt="EPI Labs"></a>
+        <div class="band-end">
+          <p class="band-tag">&#12302; Publish the limit, not the promise. &#12303;</p>
+          <p class="copyright">EPI Labs &copy; 2026</p>
+        </div>
+      </div>
+
+    </div>
+  </section>
+</footer>
+
+</body>
+</html>
