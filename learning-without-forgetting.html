@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learning a New Setting Without Forgetting the Old One &middot; EPI Labs</title>
+<meta name="description" content="On public real-robot data, fine-tuning the RoboJEPA world model on a new kitchen dataset raised its error on the old data by 17.2%. 25% replay cut that to 2.5 to 4.4% and kept about 94% of the gain. A surprise gate saved almost nothing. Rung 9 of EPI Labs' self model research.">
+<link rel="stylesheet" href="style.css?v=40">
+<script src="script.js?v=40" defer></script>
+</head>
+<body>
+
+<nav class="nav">
+  <a class="home" href="index.html">Home</a>
+  <a href="notes.html">Research</a>
+  <a href="mailto:viranium.labs@gmail.com">Contact</a>
+</nav>
+
+<article class="paper">
+
+<a class="back" href="notes.html">&larr; Research</a>
+
+<header class="mast">
+  <p class="eyebrow">Technical Report &middot; Self Model Research &middot; Rung 9</p>
+  <h1>Learning a New Setting Without Forgetting the Old One</h1>
+  <p class="subtitle">On real robot data, fine-tuning a world model on a new kitchen dataset raised its error on the old data by 17.2%. Mixing in 25% replay cut that to 2.5 to 4.4% and kept about 94% of the gain. A surprise gate saved almost nothing.</p>
+  <div class="byline">
+    <span>DROID and Stanford HYDRA (real data)</span><span>RoboJEPA 22M</span><span>December 2026</span><span>Armaan Sharma</span>
+  </div>
+</header>
+
+<div class="abstract">
+  <h2>Abstract</h2>
+  <p>Everything here uses public real-robot recordings, DROID and Stanford HYDRA. We ran no robot of our own, and no simulation was used.</p>
+  <p>A robot world model trained on one body of data was updated on a new setting. Did it forget the old setting? And do three standard tools help: replay of old data, LoRA adapters, or a surprise gate that trains only on windows the model finds surprising?</p>
+  <p>We fine-tuned the RoboJEPA 22M predictor for 600 gradient steps on HYDRA, a kitchen dataset it had never seen. Full fine-tuning cut HYDRA error by 14.0% and raised DROID error by 17.2%. Mixing in 25% DROID replay kept about 94% of the gain and cut forgetting to 4.4%, or to 2.5% with the gate added. LoRA adapters forgot less (6.7%) but also learned less (10.4%). The surprise gate kept 71.8% of the new windows, because HYDRA is surprising almost everywhere, so it behaved like plain fine-tuning.</p>
+  <p>The test was preregistered. Of four hypotheses, one passed, two failed and one was inconclusive.</p>
+</div>
+
+<div class="callout strong">
+  <span class="lbl">Status of this result</span>
+  <p>Exploratory and preregistered. The hypotheses, thresholds, data splits and learning-rate rule were committed before any training or test evaluation. Two of the four hypotheses failed and one was inconclusive, and that is the result. Real robot data only: no hardware of our own and no simulation. Every run is short (600 gradient steps), and the test covers one new dataset, one old dataset and one model size.</p>
+</div>
+
+<section>
+  <h2><span class="num">1</span>The question</h2>
+  <p>A robot world model is trained on one body of data, then updated on a new setting. Does it forget the old setting? Do three standard tools change that: replay of old data, LoRA adapters, and a surprise gate that trains only on windows the model finds surprising?</p>
+  <p>This is Phase 7 of the RoboJEPA probe. Phases 0 to 6 are in <a class="inline" href="body-or-world.html">Rung 8</a>.</p>
+</section>
+
+<section>
+  <h2><span class="num">2</span>Setup</h2>
+  <span class="tag">Real data &middot; no hardware &middot; no simulation</span>
+  <h3>Model</h3>
+  <p>The RoboJEPA 22M action-conditioned predictor (checkpoint <code>cooldown_22m_150k</code>, 25.54M parameters), on top of the frozen V-JEPA 2.1 ViT-G/384 video encoder. The encoder is never trained. Only the predictor, or LoRA adapters on it, is updated. Actions are Franka end-effector state deltas at 0.8 s steps. The wrist camera is the main view. The external camera is reported too.</p>
+  <p>RoboJEPA is by Zholus et al., Meta FAIR (arXiv 2610.10515). Its weights, like V-JEPA's, are licensed CC BY-NC-SA 4.0. We used them on a rented GPU only. No weights or checkpoints were committed or redistributed.</p>
+
+  <h3>Old data: DROID</h3>
+  <p>Real Franka teleoperation, recorded in many labs.</p>
+  <ul>
+    <li><strong>Test:</strong> the Phase 1 holdout, one lab's held-out building, 97 episodes and 2,418 windows. Never trained on, by RoboJEPA or by us.</li>
+    <li><strong>Replay pool:</strong> 70 DROID training episodes from 10 labs.</li>
+    <li><strong>Validation:</strong> 14 further DROID episodes from 5 labs.</li>
+  </ul>
+
+  <h3>New data: Stanford HYDRA</h3>
+  <p>Real Franka recordings from Open X-Embodiment: 570 episodes across 3 kitchen tasks (a coffee machine, a toaster oven and a dish rack). We checked the RoboJEPA paper and every training config: HYDRA is not in RoboJEPA's training mix. We split it by episode, 70/10/20 within each task, into 399 train, 57 validation and 114 test episodes. We wrote a converter into RoboJEPA's episode format and checked its rotation convention, units, gripper mapping and frame alignment against the recorded data.</p>
+
+  <h3>Sanity checks, passed before any training</h3>
+  <ul>
+    <li>The frozen model reproduces Phase 1 on the DROID holdout: the same 2,418 windows, with a largest mean difference of 0.000003.</li>
+    <li>HYDRA is harder than DROID for the frozen model. On the validation splits, wrist camera, 0.8 s ahead, model error over copy-last-frame error is 0.852 on HYDRA against 0.749 on DROID.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">3</span>Conditions</h2>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th></th><th>what trains</th><th>on what</th></tr></thead>
+      <tbody>
+        <tr><td>0</td><td>nothing (frozen baseline)</td><td></td></tr>
+        <tr><td>A</td><td>all predictor parameters</td><td>HYDRA train</td></tr>
+        <tr><td>B</td><td>all predictor parameters</td><td>each batch 12 HYDRA plus 4 DROID replay windows (25% replay)</td></tr>
+        <tr><td>C</td><td>LoRA rank 8 (alpha 16) on every linear layer of the predictor blocks</td><td>HYDRA train</td></tr>
+        <tr><td>D</td><td>all predictor parameters</td><td>surprise-gated HYDRA windows only</td></tr>
+        <tr><td>E</td><td>all predictor parameters</td><td>surprise-gated HYDRA windows plus 25% replay</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 1.</b> The six conditions. The encoder is frozen in all of them.</figcaption>
+  </figure>
+
+  <ul>
+    <li><strong>Surprise gate.</strong> A HYDRA window is kept if the frozen model's 0.8 s wrist prediction error is above the 90th percentile of the same error on DROID validation (a threshold of 0.364), and it is part of a run of at least 2 such windows. The gate kept 71.8% of HYDRA train windows (20,667).</li>
+    <li><strong>Equal compute.</strong> A to E each get 600 gradient steps. D and E are also run for 431 steps, the kept fraction times 600, called &ldquo;D short&rdquo; and &ldquo;E short&rdquo;.</li>
+    <li><strong>Training.</strong> The model's own teacher-forced feature L1 loss, AdamW with RoboJEPA's cooldown settings, batches of 16 windows of 7 frames, bf16.</li>
+    <li><strong>Learning rate.</strong> Chosen per condition from 1e-5, 3e-5 and 1e-4, on validation only, by a preregistered rule: the lowest HYDRA validation error among rates with DROID validation forgetting under 5%, or if none qualifies, the lowest HYDRA validation error. The choices were frozen and committed before test evaluation: A 3e-5, B 3e-5, C 1e-4, D 3e-5, E 1e-5. A, C and D had no rate under 5% forgetting.</li>
+    <li><strong>Seeds.</strong> 3 per condition (0, 1 and 2).</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">4</span>Metrics</h2>
+  <ul>
+    <li><strong>Gain on HYDRA test:</strong> the percent drop in prediction error against the frozen model. Higher is better.</li>
+    <li><strong>Forgetting on DROID test:</strong> the percent rise in prediction error against the frozen model. Lower is better.</li>
+    <li><strong>Error</strong> is L1 in the encoder's feature space. Predictions are rolled out from 6 context frames. 0.8 s ahead is teacher-forced. Up to 6.4 s ahead is autoregressive, with the true actions fed in.</li>
+    <li><strong>Copy ratio:</strong> error divided by the error of copying the last frame, a guess that nothing changes. Below 1 means better than copying.</li>
+    <li><strong>Verdicts use the wrist camera at 0.8 s.</strong> The 6.4 s horizon is reported but not judged, because the fed measured state leaks the true motion there, as Phase 5 found.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">5</span>Results</h2>
+  <span class="tag">Real data &middot; test sets</span>
+  <p>Frozen error on the test sets, wrist camera, 0.8 s ahead: 0.4032 on HYDRA and 0.2844 on DROID. That is 0.852 and 0.818 of copy-last-frame error.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>condition</th><th>learning rate</th><th>HYDRA gain %</th><th>DROID forgetting %</th><th>HYDRA err/copy</th><th>DROID err/copy</th></tr></thead>
+      <tbody>
+        <tr><td>A full fine-tune</td><td class="nw">3e-5</td><td class="nw">+14.0<br>(+13.9 to +14.0)</td><td class="nw">+17.2<br>(+15.7 to +18.3)</td><td class="nw">0.733</td><td class="nw">0.958</td></tr>
+        <tr><td>B + replay</td><td class="nw">3e-5</td><td class="nw">+13.1<br>(+13.1 to +13.2)</td><td class="nw">+4.4<br>(+4.1 to +4.8)</td><td class="nw">0.740</td><td class="nw">0.854</td></tr>
+        <tr><td>C LoRA r8</td><td class="nw">1e-4</td><td class="nw">+10.4<br>(+10.4 to +10.5)</td><td class="nw">+6.7<br>(+6.6 to +6.8)</td><td class="nw">0.763</td><td class="nw">0.873</td></tr>
+        <tr><td>D gated</td><td class="nw">3e-5</td><td class="nw">+13.8<br>(+13.7 to +13.9)</td><td class="nw">+17.4<br>(+17.3 to +17.4)</td><td class="nw">0.734</td><td class="nw">0.960</td></tr>
+        <tr><td>D gated, short</td><td class="nw">3e-5</td><td class="nw">+13.4<br>(+13.3 to +13.5)</td><td class="nw">+16.5<br>(+16.2 to +16.7)</td><td class="nw">0.738</td><td class="nw">0.953</td></tr>
+        <tr><td>E gated + replay</td><td class="nw">1e-5</td><td class="nw">+13.1<br>(+13.0 to +13.2)</td><td class="nw">+2.5<br>(+2.5 to +2.6)</td><td class="nw">0.740</td><td class="nw">0.838</td></tr>
+        <tr><td>E gated + replay, short</td><td class="nw">1e-5</td><td class="nw">+12.6<br>(+12.5 to +12.7)</td><td class="nw">+2.4<br>(+2.2 to +2.8)</td><td class="nw">0.745</td><td class="nw">0.837</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 2.</b> Wrist camera, 0.8 s ahead, test sets. Mean of 3 seeds, with the min to max over seeds in brackets.</figcaption>
+  </figure>
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/phase7-gain-vs-forgetting.svg" target="_blank" rel="noopener"><img src="/assets/phase7-gain-vs-forgetting.svg" alt="Scatter plot of DROID forgetting against HYDRA gain, one marker per seed. Full fine-tuning and both gated runs without replay sit high, near 16 to 18% forgetting. LoRA sits in the middle, near 7% forgetting with less gain. Replay and gated-plus-replay sit low, below the dashed 5% forgetting line, at nearly the same gain as full fine-tuning."></a></div>
+    <figcaption><b>Figure 1.</b> HYDRA gain (higher is better) against DROID forgetting (lower is better), wrist camera, 0.8 s ahead, test sets, every seed shown. Hollow markers are the &ldquo;short&rdquo; runs. The dashed line is 5% forgetting, the H1 threshold. Real robot data.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>condition</th><th>wrist, 6.4 s</th><th>external, 0.8 s</th><th>external, 6.4 s</th></tr></thead>
+      <tbody>
+        <tr><td>A full fine-tune</td><td class="nw">+9.0 / +22.3</td><td class="nw">+18.2 / +18.2</td><td class="nw">+16.8 / +30.0</td></tr>
+        <tr><td>B + replay</td><td class="nw">+7.7 / +7.4</td><td class="nw">+16.9 / +3.9</td><td class="nw">+15.8 / +6.7</td></tr>
+        <tr><td>C LoRA r8</td><td class="nw">+6.7 / +9.7</td><td class="nw">+5.5 / +3.3</td><td class="nw">+7.7 / +8.4</td></tr>
+        <tr><td>D gated</td><td class="nw">+8.3 / +22.9</td><td class="nw">+18.2 / +18.6</td><td class="nw">+16.9 / +31.0</td></tr>
+        <tr><td>D gated, short</td><td class="nw">+8.1 / +21.1</td><td class="nw">+17.5 / +17.0</td><td class="nw">+16.3 / +29.1</td></tr>
+        <tr><td>E gated + replay</td><td class="nw">+8.3 / +4.4</td><td class="nw">+15.5 / +2.5</td><td class="nw">+15.3 / +3.9</td></tr>
+        <tr><td>E gated + replay, short</td><td class="nw">+8.0 / +4.2</td><td class="nw">+14.8 / +2.3</td><td class="nw">+14.6 / +3.9</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 3.</b> Other settings, mean of 3 seeds, given as HYDRA gain % / DROID forgetting %. Reported, not judged.</figcaption>
+  </figure>
+
+  <p>The seed spread is small. At the wrist camera and 0.8 s, no condition's seed range is wider than 2.6 points, A's forgetting. Across all cameras and horizons the widest is 3.1 points, D's forgetting on the external camera at 6.4 s.</p>
+</section>
+
+<section>
+  <h2><span class="num">6</span>Preregistered verdicts</h2>
+  <p>All verdicts use the wrist camera at 0.8 s. A hypothesis passes if its criterion holds on the seed mean and on all 3 seeds, fails if it fails on the mean and on all 3 seeds, and is otherwise inconclusive.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>hypothesis</th><th>verdict</th><th>numbers</th></tr></thead>
+      <tbody>
+        <tr><td>H1: full fine-tuning (A) forgets more than 5%</td><td><strong>pass</strong></td><td>17.2% (15.7 to 18.3%), above 5% on every seed</td></tr>
+        <tr><td>H2: replay (B) forgets under 2% and keeps at least 80% of A's gain</td><td><strong>fail</strong></td><td>forgetting 4.4% (4.1 to 4.8%), above 2% on every seed. The gain part held: 13.1% against 0.8 &times; 14.0% = 11.2%</td></tr>
+        <tr><td>H3: gating (D) reaches at least 80% of A's gain using at most 50% of windows</td><td><strong>fail</strong></td><td>the gate kept 71.8% of windows. The gain part held: 13.8% against 11.2% (D short 13.4%)</td></tr>
+        <tr><td>H4: LoRA (C) forgets less than A at similar gain</td><td><strong>inconclusive</strong> (gain not similar)</td><td>gain 10.4% is below 11.2%, so not judged. C did forget less on every seed: 6.7% against 17.2%</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 4.</b> The four preregistered hypotheses and their verdicts.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2><span class="num">7</span>What the results say</h2>
+  <ul>
+    <li><strong>Fine-tuning on the new setting hurts the old one.</strong> 600 steps of full fine-tuning on HYDRA cut HYDRA error by 14.0% and raised DROID error by 17.2%. On DROID the model went from 0.818 to 0.958 of copy-last-frame error, losing most of its edge over predicting no change.</li>
+    <li><strong>Replay is what limits forgetting.</strong> 25% DROID replay kept about 94% of the gain (13.1% against 14.0%) and cut forgetting to 4.4% (B) or 2.5% (E). It did not reach the preregistered 2% bar.</li>
+    <li><strong>The surprise gate did nothing useful here.</strong> The frozen model finds most of HYDRA surprising by DROID's standard, so the gate kept 72% of windows, and gated training behaved like plain fine-tuning: a gain of 13.8% against 14.0%, and forgetting of 17.4% against 17.2%. Running it for proportionally fewer steps saved about 28% of the compute at a small cost.</li>
+    <li><strong>LoRA trades gain for retention.</strong> Rank-8 adapters (0.46M trainable parameters, 1.8% of the predictor) forgot less, 6.7% against 17.2%, but learned less, 10.4% against 14.0%. On the external camera they learned 5.5% against 18.2%.</li>
+    <li><strong>The 6.4 s horizon shows the same pattern,</strong> with more forgetting for A and D (22 to 31%) and 4 to 7% for the replay conditions. Reported, not judged.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">8</span>Implications for a lifelong-learning recipe</h2>
+  <ul>
+    <li>Replay is necessary in this setting. A small share, 25%, recovers most of the retention at little cost to the new-task gain.</li>
+    <li>Replay alone did not reach &ldquo;no forgetting&rdquo;. E, the best full-length condition, still forgot 2.5% at 0.8 s and 4.4% at 6.4 s. A larger replay share, a lower learning rate or a regularizer might get there. None were tested.</li>
+    <li>A surprise gate with a threshold taken from the old data does not cut data on a new setting that is surprising almost everywhere. For gating to save compute, its threshold has to adapt to the new data. That is a new design, not tested here.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">9</span>Limitations</h2>
+  <div class="limitation"><div class="n">1</div><p><b>Short training.</b> Every condition gets 600 gradient steps, forced by compute. Longer training could change both the levels and the ranking.</p></div>
+  <div class="limitation"><div class="n">2</div><p><b>E and B used different learning rates,</b> 1e-5 against 3e-5, both picked by the preregistered rule. E's lower forgetting cannot be credited to the gate alone.</p></div>
+  <div class="limitation"><div class="n">3</div><p><b>No rollout loss.</b> Fine-tuning used only the teacher-forced loss. RoboJEPA's pretraining also used a rollout loss.</p></div>
+  <div class="limitation"><div class="n">4</div><p><b>Camera statistics.</b> HYDRA's external camera is natively 240x320 and sits in DROID's &ldquo;left&rdquo; slot. Part of the external-camera gain may be adapting to image statistics rather than dynamics.</p></div>
+  <div class="limitation"><div class="n">5</div><p><b>Gate design.</b> The gate uses wrist error only, with a threshold from the DROID validation labs, not the test building.</p></div>
+  <div class="limitation"><div class="n">6</div><p><b>Scope.</b> One new dataset, one old dataset, one model size, and one gripper conversion of our own (linear, 0.08 m = open). A single real-data test, not a general claim.</p></div>
+  <div class="limitation"><div class="n">7</div><p><b>Compute.</b> About 16 GPU-hours in total on rented A100s: about 4 on a first pod and about 12 on a second, after a failed volume migration and a full rebuild. That is well over the 5 GPU-hour cap originally planned. The overrun was a deliberate choice to run the preregistered design unchanged.</p></div>
+</section>
+
+<section>
+  <h2><span class="num">10</span>Reproducibility</h2>
+  <div class="repro">repo: https://github.com/probnotas/self-model-research<br>
+branch: claude/surprise-attribution-experiment-ivcvjp &middot; results commit 9698f4e<br>
+folder: probes/robojepa/<br>
+<br>
+PHASE7.md: preregistration (&sect;1 to &sect;8), fixes logged during the run (&sect;9), results and analysis (&sect;10 to &sect;14)<br>
+code: p7_convert_hydra.py, p7_pick_droid.py, p7_cache.py, p7_lifelong.py, p7_analyze.py, run_phase7.sh<br>
+splits: data/hydra_p7_splits.json, data/droid_p7_replay.json, data/droid_p7_val.json<br>
+learning rates frozen before test evaluation: p7ref/p7_choices.json (commit 938abfe)<br>
+results: results/phase7/p7_summary.json, results/phase7/runs/test_*.npz (error arrays only, no weights)<br>
+figure: results/phase7/figs/p7_gain_vs_forgetting.svg</div>
+  <p style="margin-top:16px;">DROID and Stanford HYDRA are public. The HYDRA copy used is <code>lerobot/stanford_hydra_dataset</code> (MIT). The model weights are CC BY-NC-SA 4.0, were used on a rented GPU only, and are not redistributed.</p>
+</section>
+
+<section>
+  <h2>References</h2>
+  <ul class="refs">
+    <li>Zholus et al., Meta FAIR. RoboJEPA. arXiv 2610.10515. Code and weights licensed CC BY-NC-SA 4.0.</li>
+  </ul>
+</section>
+
+<div class="paper-foot">
+  <span class="series-label">Self Model Research</span>
+  <ol class="series">
+    <li><span class="rung">Rung 1</span><a href="planner-hides-the-model.html">The Planner Hides the Model</a></li>
+    <li><span class="rung">Rung 2</span><a href="wrong-model-worse-than-none.html">A Wrong Model Is Worse Than None</a></li>
+    <li><span class="rung">Rung 3</span><a href="surprise-has-a-signature.html">Surprise Has a Signature</a></li>
+    <li><span class="rung">Rung 4</span><a href="the-margin-was-rigid.html">The Margin Was Rigid</a></li>
+    <li><span class="rung">Rung 5</span><a href="an-arc-of-elimination.html">An Arc of Elimination</a></li>
+    <li><span class="rung">Rung 6</span><a href="the-quiet-body.html">The Quiet Body</a></li>
+    <li><span class="rung">Rung 7</span><a href="why-prediction-error-falls.html">Why Prediction Error Falls When the Body Changes</a></li>
+    <li><span class="rung">Rung 8</span><a href="body-or-world.html">Body or World? Two Negative Results</a></li>
+    <li aria-current="page"><span class="rung">Rung 9</span><span class="current">Learning a New Setting Without Forgetting the Old One <em>(this report)</em></span></li>
+  </ol>
+</div>
+</article>
+
+<footer>
+  <section class="band">
+    <canvas class="band-canvas" aria-hidden="true"></canvas>
+    <div class="band-inner">
+
+      <nav class="band-links">
+        <a href="index.html">Home</a>
+        <a href="notes.html">Research</a>
+        <a href="mailto:viranium.labs@gmail.com">Contact</a>
+      </nav>
+
+      <div class="band-foot">
+        <a class="band-logo" href="index.html"><img src="assets/logo.png" alt="EPI Labs"></a>
+        <div class="band-end">
+          <p class="band-tag">&#12302; Publish the limit, not the promise. &#12303;</p>
+          <p class="copyright">EPI Labs &copy; 2026</p>
+        </div>
+      </div>
+
+    </div>
+  </section>
+</footer>
+
+</body>
+</html>

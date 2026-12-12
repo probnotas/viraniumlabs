@@ -26,6 +26,13 @@
 
   <p class="lede">EPI Labs is a research lab betting against data. We study how little experience a robot needs to learn a predictive model of its own body &mdash; and how fast it can repair that model when the body wears, slips, or breaks.</p>
 
+  <a class="entry" href="learning-without-forgetting.html">
+    <div class="meta">Rung 9 &middot; Technical report &middot; December 2026</div>
+    <h3><span>Learning a New Setting Without Forgetting the Old One</span></h3>
+    <p>On public real-robot data, with no hardware of our own and no simulation, we fine-tuned the RoboJEPA world model for 600 gradient steps on Stanford HYDRA, a kitchen dataset it had never seen. Full fine-tuning cut HYDRA error by 14.0% and raised error on the old DROID data by 17.2%. Mixing in 25% replay kept about 94% of the gain and cut forgetting to 2.5 to 4.4%. LoRA adapters forgot less but learned less, and a surprise gate kept 71.8% of the new windows, so it saved almost nothing. Preregistered: one hypothesis passed, two failed and one was inconclusive.</p>
+    <span class="entry-go">Read the report</span>
+  </a>
+
   <a class="entry" href="body-or-world.html">
     <div class="meta">Rung 8 &middot; Technical report &middot; December 2026</div>
     <h3><span>Body or World? Two Negative Results</span></h3>
