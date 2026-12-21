@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Can a Simulated Humanoid Blame the Right Cause? &middot; EPI Labs</title>
+<meta name="description" content="A pre-registered end-to-end test, in simulation, of whether a Unitree G1 humanoid model can notice a change by itself and decide whether its body or the world is at fault. The claim failed: 87/120 body changes (72.5%) were detected and called body at 1x noise, against a bar of 75%. Rung 10 of EPI Labs' self model research.">
+<link rel="stylesheet" href="style.css?v=40">
+<script src="script.js?v=40" defer></script>
+</head>
+<body>
+
+<nav class="nav">
+  <a class="home" href="index.html">Home</a>
+  <a href="notes.html">Research</a>
+  <a href="mailto:viranium.labs@gmail.com">Contact</a>
+</nav>
+
+<article class="paper">
+
+<a class="back" href="notes.html">&larr; Research</a>
+
+<header class="mast">
+  <p class="eyebrow">Technical Report &middot; Self Model Research &middot; Rung 10</p>
+  <h1>Can a Simulated Humanoid Notice a Change and Blame the Right Cause?</h1>
+  <p class="subtitle">A pre-registered end-to-end test that failed its claim. In simulation, 87/120 body changes (72.5%) were detected and called body at 1x noise, against a bar of 75%.</p>
+  <div class="byline">
+    <span>Unitree G1 (simulation)</span><span>Body or world, end to end</span><span>December 2026</span><span>Armaan Sharma</span>
+  </div>
+</header>
+
+<div class="abstract">
+  <h2>Abstract</h2>
+  <p>We tested, in simulation only, whether a Unitree G1 humanoid model can notice by itself that something changed while it walks, and then decide whether its own body or the outside world is at fault. A change detector built on a learned self-model's prediction error passes its alarms to a body-or-world classifier. A call of &ldquo;body&rdquo; is a repair request. The robot is never told when, or whether, a change happened.</p>
+  <p>The pre-registered claim required four hypotheses to hold at the project's standard noise level (1x). <strong>The claim failed.</strong> H1 required at least 75% of body changes to be detected and called body. The result was 87/120 (72.5%, 95% CI 63.9 to 79.7), 3 episodes short of the 90 needed. The other three hypotheses passed on their point estimates. No world event (0/120, 0%) and no normal walk (0/120, 0%) was called body, and the repair decision was right in 207/240 change episodes (86.3%).</p>
+  <p>Most of the loss is in detection, not diagnosis. Of the 33 body changes that were lost, 30 were never detected. Of the 90 body changes that were detected, the classifier called 87 body (96.7%). Results fall steeply as noise rises (exploratory). An earlier result for gradual faults did not replicate. Nothing in this report ran on a real robot.</p>
+</div>
+
+<div class="callout strong">
+  <span class="lbl">Status of this result</span>
+  <p>Read this as a failed pre-registered claim. Only arm A at 1x noise tests the hypotheses; the other noise levels are exploratory, and arms B and C are secondary. Everything is simulation: a Unitree G1 model in MuJoCo Playground. Nothing ran on a real robot, and whether 1x noise matches a real G1 is unknown.</p>
+</div>
+
+<section>
+  <h2><span class="num">1</span>Question and motivation</h2>
+  <p>A robot that walks badly might have a damaged leg, or it might be on a slippery floor. Only the first needs a repair.</p>
+  <p>The research project runs a numbered series of experiments. Each one is called a <strong>rung</strong>. This experiment is Rung 20 in the research repository and Rung 10 in this report series. Rung numbers in the text follow the repository. Rung 20 asks one question: if a change detector's alarms go to a body-or-world classifier, does the robot ask for a repair when its body changed, and stay quiet when the world changed or nothing did?</p>
+  <p>The test is <strong>end to end</strong>. The robot is not told when a change happened, or whether one happened at all. It must notice the change itself, then judge it. Two separate abilities are involved, and this report keeps them apart:</p>
+  <ul>
+    <li><strong>Detection:</strong> noticing that something changed.</li>
+    <li><strong>Diagnosis:</strong> blaming the right thing, body or world, once a change has been noticed.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">2</span>Background: what the earlier rungs showed</h2>
+  <p>All earlier rungs used the same simulated robot. Rungs 18 to 20 use Rung 17's second training run (&ldquo;run 2&rdquo;) of the walking policy and self-models.</p>
+  <p>Some earlier results are reported as AUROC, the area under the receiver operating characteristic curve. AUROC measures how well a score ranks two groups. A value of 0.5 is chance. A value of 1.0 means every body episode scores above every world episode. AUROC is not the share of correct calls, because it ignores where the decision cutoff sits.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Rung</th><th>What was tested</th><th>Outcome</th></tr></thead>
+      <tbody>
+        <tr><td>17</td><td>Body-or-world classifier, time of the change given, no sensor noise</td><td>AUROC 1.000, 136/136 (100%) correct. Repeated with a retrained policy (run 2): AUROC 0.9998, 145/148 (98.0%)</td></tr>
+        <tr><td>18</td><td>The frozen Rung 17 run-2 classifier under sensor noise</td><td>Failed: 111/149 (74.5%) at 1x against a 90% bar. Weak legs 0/30 (0%). AUROC stayed 0.996, so the ranking survived but the cutoff did not</td></tr>
+        <tr><td>18b</td><td>Classifier retrained on mixed noise, behind a new change detector</td><td>End to end failed: 13/150 (8.7%) at 1x, because the detector noticed 16/150 (10.7%) changes. Classifier alone (secondary, 10 s window): 139/150 (92.7%) at 1x</td></tr>
+        <tr><td>18c</td><td>Detector: self-model prediction error 0.2 s ahead, must persist 0.5 s</td><td>Failed: 6/60 (10.0%) body changes at 1x</td></tr>
+        <tr><td>18d</td><td>Same error, accumulated over many seconds (CUSUM)</td><td>Failed: 13/120 (10.8%) body changes at 1x, 0/30 (0%) normal walks</td></tr>
+        <tr><td>19</td><td>Same kind of detector, predicting 0.5 s ahead against 0.2 s, false-alarm rate matched on training seeds</td><td>At 1x, 0.5 s caught 53/60 (88%) sudden and 51/60 (85%) gradual body changes. 0.2 s caught 11/60 (18%) and 7/60 (12%)</td></tr>
+        <tr><td><strong>20</strong></td><td><strong>Rung 19's 0.5 s detector plus Rung 18b's classifier</strong></td><td><strong>This report</strong></td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 1.</b> Earlier rungs on the same simulated robot. Rung numbers follow the research repository.</figcaption>
+  </figure>
+
+  <p>All detection figures above are on test seeds. Going into Rung 20, the classifier worked once told a change had happened, and detection was the open problem. Rung 19's detector looked good enough to combine with the classifier. Rung 20 is that combination.</p>
+</section>
+
+<section>
+  <h2><span class="num">3</span>Methods</h2>
+  <p>Everything in this section is simulation. Nothing ran on a real G1.</p>
+
+  <h3>Robot and simulator</h3>
+  <p>The robot is the Unitree G1 humanoid model in MuJoCo Playground 0.2.0 (<code>G1JoystickFlatTerrain</code>), using the MJX (JAX) backend, MuJoCo 3.17, JAX 0.8.2 and Brax PPO. It has 29 position-controlled motors and a control step of 0.02 s (50 Hz). The ground is flat.</p>
+
+  <h3>Walking policy</h3>
+  <p>The policy was trained with PPO using Playground's own settings for 202M steps, reaching a final evaluation reward of 12.01. It walks forward at a commanded 0.8 m/s. Action noise with a standard deviation of 0.05 is added. The policy is frozen.</p>
+
+  <h3>Self-models</h3>
+  <p>A <strong>self-model</strong> is a learned model of the robot's own dynamics. There are two, both neural networks (MLPs) trained on 128 healthy walks:</p>
+  <ul>
+    <li>a <strong>forward model</strong>, which predicts the change in state from the state and the command;</li>
+    <li>an <strong>inverse model</strong>, which infers the command from two consecutive states.</li>
+  </ul>
+  <p>The state has 67 numbers: 29 joint angles, 29 joint velocities, the gravity direction (3), the gyro (3) and the body's linear velocity (3).</p>
+
+  <h3>Episodes and changes</h3>
+  <p>Each episode lasts 72 s: about 60 s of straight walking, then a turn. The change starts at a random time between 6 and 8 s.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Change</th><th>Kind</th><th>Strength</th></tr></thead>
+      <tbody>
+        <tr><td>Weak leg</td><td>body</td><td>position gain x0.7 on one leg's 6 motors</td></tr>
+        <tr><td>Damped leg</td><td>body</td><td>joint damping x8 on one leg's 6 joints</td></tr>
+        <tr><td>Slippery patch</td><td>world</td><td>foot friction x0.25 inside a corridor</td></tr>
+        <tr><td>Slippery floor</td><td>world</td><td>foot friction x0.25 everywhere</td></tr>
+        <tr><td>Push</td><td>world</td><td>steady horizontal force, 0.1 x body weight, along the whole straight (not a brief shove)</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 2.</b> The changes applied in simulation.</figcaption>
+  </figure>
+
+  <p>Weak leg, damped leg and slippery floor also have a <strong>gradual</strong> version, which ramps linearly to the same strength over 40 s. That makes 8 change types: 4 body and 4 world.</p>
+
+  <h3>Sensor noise</h3>
+  <p>Independent Gaussian noise is added at each step. The <strong>1x</strong> level is the project's standard setting: joint position 0.01 rad, joint velocity 0.1 rad/s, gravity direction 0.02, gyro 0.05 rad/s and linear velocity 0.05 m/s. Other levels (0x, 0.5x, 0.75x, 1.5x) scale all channels together. Noise reaches the self-models, the detector and the classifier. The walking policy's inputs, foot velocity and foot contact stay clean.</p>
+
+  <h3>Stage 1: the detector</h3>
+  <p>The detector was frozen from Rung 19 (Fig. 1).</p>
+  <ol>
+    <li>Roll the forward model 25 steps (0.5 s) ahead, using the commands that were actually sent.</li>
+    <li>The error is the length of (predicted state minus measured state), with each channel divided by its spread on training walks.</li>
+    <li>Convert the error to a z-score using the same episode's own error from 1 to 5 s, when the robot is healthy. A z-score says how many typical spreads a value sits from that healthy level.</li>
+    <li>Accumulate the z-score with a one-sided CUSUM (cumulative sum): S = max(0, S + z - d). Trigger when S &gt; h. The CUSUM adds up small, steady excesses, so it can catch a fault too slight to show in any single step.</li>
+    <li>At 1x, d = 0.25 and h = 40. At the other levels d is also 0.25, and h is 320 (0x), 160 (0.5x), 80 (0.75x) and 40 (1.5x). These values were chosen in Rung 19 on training seeds, to keep normal-walk triggers at or below 0.05 per 60 s.</li>
+    <li>The detector runs from 5 s into the episode until 42.8 s after the change starts.</li>
+  </ol>
+
+  <h3>Stage 2: the classifier</h3>
+  <p>The classifier was frozen from Rung 18b. It is a logistic regression on the 10 s after the trigger. A score above 0 means body, so the robot asks for a repair. If the robot falls inside those 10 s, no call is made.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Feature</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>slip</code></td><td>foot speed while the foot is on the ground, relative to healthy walking</td></tr>
+        <tr><td><code>share</code></td><td>how concentrated the inverse model's error is in one leg</td></tr>
+        <tr><td><code>asym</code></td><td>left-right difference in the inverse model's error</td></tr>
+        <tr><td><code>acc_persist</code></td><td>size of the average unexplained body acceleration</td></tr>
+        <tr><td><code>acc_consist</code></td><td>how consistent that acceleration's direction is</td></tr>
+        <tr><td><code>step</code></td><td>whether the problem follows the robot after a turn. Set to its &ldquo;missing&rdquo; value (0) here, because waiting for the turn would delay every decision</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 3.</b> The classifier's features.</figcaption>
+  </figure>
+
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/e2e-pipeline.png" target="_blank" rel="noopener"><img src="/assets/e2e-pipeline.png" alt="Pipeline diagram: sensors feed the self-model, whose prediction error drives a CUSUM detector; a trigger opens a 10 second window that a logistic-regression classifier calls body (repair) or world (no repair). Side exits: no trigger means no repair, and a fall inside the window means no call."></a></div>
+    <figcaption><b>Figure 1.</b> The pipeline. Sensors feed the self-model, whose prediction error drives the detector. A trigger opens a 10 s window, and the classifier's call on that window decides between &ldquo;repair&rdquo; and &ldquo;no repair&rdquo;. No trigger means no repair. A fall inside the window means no call. Simulation only.</figcaption>
+  </figure>
+
+
+  <h3>Arms</h3>
+  <p>An <strong>arm</strong> is one version of the classifier, scored on the same episodes.</p>
+  <ul>
+    <li><strong>Arm A (confirmatory):</strong> the frozen Rung 18b classifier. Only arm A at 1x tests the hypotheses.</li>
+    <li><strong>Arm B (secondary, no bar):</strong> refit without <code>slip</code> and <code>step</code>. The <code>slip</code> feature uses the simulator's exact foot velocity and contact, which a real G1 does not measure directly.</li>
+    <li><strong>Arm C (secondary, no bar):</strong> refit with everything except <code>step</code>.</li>
+  </ul>
+  <p>Arms B and C were fit on 708 windows from training seeds (450 body, 63.6%), starting at the detector's own triggers, pooled over 0x, 0.5x, 0.75x and 1x.</p>
+
+  <h3>Test set</h3>
+  <p>The test set has 360 new episodes: 30 for each of the 8 change types (240) and 120 normal walks. Each episode was simulated once and scored at every noise level.</p>
+
+  <h3>Scoring</h3>
+  <p>The main score is the <strong>repair decision</strong>:</p>
+  <ul>
+    <li>A body change is correct if it was detected and called body.</li>
+    <li>A world event or a normal walk is correct if it was not called body. An unnoticed slippery floor therefore counts as correct.</li>
+  </ul>
+  <p>Under this score, a detector that never fires scores 50% on the 240 changes.</p>
+  <p>This score was a choice, and it matters. Rung 18d's score also required world events to be detected. With this detector that stricter score could not have reached 85%: its estimated ceiling was 182/240 (75.8%). The repair-decision score was chosen after seeing Rung 19's results, but before any Rung 20 test episode was simulated. It is easier on world events than Rung 18d's score. Section 5 reports both.</p>
+</section>
+
+<section>
+  <h2><span class="num">4</span>Pre-registration</h2>
+  <p>The hypotheses, bars, code and classifier weights were committed and pushed (commit <code>988cbca</code>) before any test episode was simulated. The test ran once. There were no deviations.</p>
+  <p>The claim required all four hypotheses, each judged on arm A at 1x:</p>
+  <ul>
+    <li><strong>H1:</strong> at least 75% of the 120 body changes detected and called body.</li>
+    <li><strong>H2:</strong> at most 10% of the 120 world events called body.</li>
+    <li><strong>H3:</strong> at most 5% of the 120 normal walks called body.</li>
+    <li><strong>H4:</strong> repair-decision accuracy of at least 85% over the 240 change episodes.</li>
+  </ul>
+  <p>Bars apply to point estimates.</p>
+  <p><strong>Known before the test.</strong> On training seeds, arm A scored 211/240 (87.9%), with 93/120 body changes called body (77.5%). The pre-registration noted that this cleared H1 by only 3 episodes and that H1 could fail.</p>
+</section>
+
+<section>
+  <h2><span class="num">5</span>Results</h2>
+
+  <h3>Hypotheses (confirmatory: arm A, 1x noise)</h3>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th></th><th>Bar</th><th>Result</th><th>95% CI</th><th></th></tr></thead>
+      <tbody>
+        <tr><td>H1</td><td>≥ 75%</td><td>87/120 = 72.5%</td><td>63.9 to 79.7</td><td><strong>FAIL</strong></td></tr>
+        <tr><td>H2</td><td>≤ 10%</td><td>0/120 = 0%</td><td>0 to 3.1</td><td>pass</td></tr>
+        <tr><td>H3</td><td>≤ 5%</td><td>0/120 = 0%</td><td>0 to 3.1</td><td>pass</td></tr>
+        <tr><td>H4</td><td>≥ 85%</td><td>207/240 = 86.3%</td><td>81.7 to 90.4 (bootstrap)</td><td>pass</td></tr>
+        <tr><td><strong>Claim (all four)</strong></td><td></td><td></td><td></td><td><strong>FAIL</strong></td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 4.</b> The four pre-registered hypotheses, arm A at 1x noise (confirmatory).</figcaption>
+  </figure>
+
+  <p>H1 to H3 use Wilson intervals. H4 uses a bootstrap interval. H1 needed 90 and got 87. The claim fails because H1 fails.</p>
+  <p>H1's interval includes 75%, and H4's includes values below 85%, so neither result is far from its bar. The pre-registration judged point estimates, and on that rule the claim failed.</p>
+
+  <h3>Per change type (arm A, 1x)</h3>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Episode</th><th>n</th><th>Detected</th><th>Called body</th><th>Called world</th><th>No call (fell)</th></tr></thead>
+      <tbody>
+        <tr><td>Weak leg, sudden</td><td>30</td><td>24 (80.0%)</td><td>23</td><td>1</td><td>0</td></tr>
+        <tr><td>Damped leg, sudden</td><td>30</td><td>29 (96.7%)</td><td>29</td><td>0</td><td>0</td></tr>
+        <tr><td>Weak leg, gradual</td><td>30</td><td>17 (56.7%)</td><td>15</td><td>2</td><td>0</td></tr>
+        <tr><td>Damped leg, gradual</td><td>30</td><td>20 (66.7%)</td><td>20</td><td>0</td><td>0</td></tr>
+        <tr><td>Slippery patch</td><td>30</td><td>13 (43.3%)</td><td>0</td><td>6</td><td>7</td></tr>
+        <tr><td>Slippery floor, sudden</td><td>30</td><td>21 (70.0%)</td><td>0</td><td>10</td><td>11</td></tr>
+        <tr><td>Slippery floor, gradual</td><td>30</td><td>4 (13.3%)</td><td>0</td><td>2</td><td>2</td></tr>
+        <tr><td>Push</td><td>30</td><td>21 (70.0%)</td><td>0</td><td>21</td><td>0</td></tr>
+        <tr><td>Normal walk</td><td>120</td><td>4 (3.3%)</td><td>0</td><td>4</td><td>0</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 5.</b> Results by change type, arm A at 1x noise.</figcaption>
+  </figure>
+
+  <p>With 30 episodes per type, per-type rates are uncertain.</p>
+
+  <h3>Where body faults are lost</h3>
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/e2e-body-faults-1x.png" target="_blank" rel="noopener"><img src="/assets/e2e-body-faults-1x.png" alt="Stacked horizontal bars for the four body fault types at 1x noise, 30 episodes each, split into called body, called world and never detected. The gradual weak leg and gradual damped leg have the longest never-detected segments."></a></div>
+    <figcaption><b>Figure 2.</b> The 120 body faults at 1x, arm A, by fault type: 87 called body (72.5%), 3 called world (2.5%), 30 never detected (25.0%). No body fault ended in a fall. Simulation only.</figcaption>
+  </figure>
+
+  <p><strong>The detector is the bottleneck.</strong> Of the 33 lost body changes, 30 (90.9%) were never detected and 3 were detected but called world. Gradual faults account for 23 of the 30 misses (76.7%): 13 weak-leg and 10 damped-leg.</p>
+  <p><strong>H1 had no slack.</strong> Only 90/120 body changes were detected (75.0%). H1 could pass only if every detected body change was called body. The classifier called 87 of those 90 body (96.7%).</p>
+  <p><strong>Diagnosis, given detection.</strong> When a change was detected and the window was complete, the classifier was right on 126/129 change episodes (97.7%). Its AUROC on those episodes was 0.998 (secondary). Again, AUROC measures ranking, not the share of correct calls.</p>
+
+  <h3>Zero false repairs is partly silence</h3>
+  <p>No world event or normal walk was called body at 1x. That result has two sources, and they should not be confused.</p>
+  <p>Of the 120 world events:</p>
+  <ul>
+    <li>61 (50.8%) were never detected;</li>
+    <li>20 (16.7%) were detected, but the robot fell inside the 10 s window, so no call was made;</li>
+    <li>39 (32.5%) were judged by the classifier, and all 39 were called world.</li>
+  </ul>
+  <p>The classifier was right every time it judged a world event, but about half the world events never reached it. In those episodes the robot did not recognize anything; it simply did not notice, and the score counts that silence as correct.</p>
+  <p>Of the 120 normal walks, 4 (3.3%) triggered the detector. All 4 were called world.</p>
+
+  <h3>Other measures (arm A, 1x)</h3>
+  <ul>
+    <li><strong>Rung 18d's stricter score</strong>, which also requires world events to be detected: 135/240 (56.3%), against a ceiling of 158/240 (65.8%) set by this run's detections.</li>
+    <li><strong>Falls:</strong> 45 of the 360 episodes (12.5%) had falls, all on slippery ground.</li>
+    <li><strong>Early triggers:</strong> no trigger came before the change.</li>
+    <li><strong>Time from the change to a decision</strong> (median, with misses counted as never): 15.1 s for sudden body faults and 48.9 s for gradual ones. The gradual figure falls after the 40 s ramp has finished.</li>
+  </ul>
+
+  <h3>Arms (secondary, 1x)</h3>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Arm</th><th>Body called body</th><th>World called body</th><th>Normal called body</th><th>Repair decision</th></tr></thead>
+      <tbody>
+        <tr><td>A: frozen</td><td>87/120 (72.5%)</td><td>0/120 (0%)</td><td>0/120 (0%)</td><td>207/240 (86.3%)</td></tr>
+        <tr><td>B: no <code>slip</code></td><td>88/120 (73.3%)</td><td>0/120 (0%)</td><td>0/120 (0%)</td><td>208/240 (86.7%)</td></tr>
+        <tr><td>C: refit with <code>slip</code></td><td>88/120 (73.3%)</td><td>0/120 (0%)</td><td>0/120 (0%)</td><td>208/240 (86.7%)</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 6.</b> The three classifier arms at 1x noise. Arms B and C are secondary.</figcaption>
+  </figure>
+
+  <p>Dropping the simulator-exact slip signal cost nothing measurable here. This finding has three limits. Arm B was secondary and had no bar. The difference from arm A is one episode. And arm B still depends on the body's linear velocity, which also comes from the simulator (Section 8).</p>
+
+  <h3>Other noise levels (exploratory, arm A, same episodes)</h3>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Noise</th><th>Body called body</th><th>World called body</th><th>Normal called body</th><th>Repair decision</th><th>Median decision, sudden / gradual</th></tr></thead>
+      <tbody>
+        <tr><td>0x</td><td>119/120 (99.2%)</td><td>1/120 (0.8%)</td><td>0/120 (0%)</td><td>238/240 (99.2%)</td><td>10.8 s / 20.2 s</td></tr>
+        <tr><td>0.5x</td><td>120/120 (100%)</td><td>1/120 (0.8%)</td><td>0/120 (0%)</td><td>239/240 (99.6%)</td><td>13.4 s / 35.4 s</td></tr>
+        <tr><td>0.75x</td><td>114/120 (95.0%)</td><td>1/120 (0.8%)</td><td>0/120 (0%)</td><td>233/240 (97.1%)</td><td>14.3 s / 44.2 s</td></tr>
+        <tr><td><strong>1x (confirmatory)</strong></td><td><strong>87/120 (72.5%)</strong></td><td><strong>0/120 (0%)</strong></td><td><strong>0/120 (0%)</strong></td><td><strong>207/240 (86.3%)</strong></td><td><strong>15.1 s / 48.9 s</strong></td></tr>
+        <tr><td>1.5x</td><td>32/120 (26.7%)</td><td>0/120 (0%)</td><td>0/120 (0%)</td><td>152/240 (63.3%)</td><td>never / never</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 7.</b> Arm A at each noise level. Only 1x is confirmatory.</figcaption>
+  </figure>
+
+  <p>&ldquo;Never&rdquo; means that more than half of those changes got no decision.</p>
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/e2e-noise-curve.png" target="_blank" rel="noopener"><img src="/assets/e2e-noise-curve.png" alt="Body faults detected and called body against noise level: near 100 percent at 0x and 0.5x, 95 percent at 0.75x, 72.5 percent at 1x just below the dashed 75 percent bar, and 26.7 percent at 1.5x. Only the 1x point is filled and marked confirmatory, with its confidence interval."></a></div>
+    <figcaption><b>Figure 3.</b> Body faults detected and called body, arm A, by noise level, with the 75% bar for H1. Only 1x is confirmatory; its 95% Wilson interval is shown. The other levels are exploratory, and the detector's threshold h differs at each level. Simulation only.</figcaption>
+  </figure>
+
+  <p>At 0.75x and below, the results are above all four bars. These levels were declared exploratory in advance, so this is not a pass at any level. Performance falls steeply between 0.75x and 1.5x: body faults given a repair request drop from 114/120 (95.0%) to 32/120 (26.7%).</p>
+</section>
+
+<section>
+  <h2><span class="num">6</span>Replication: the earlier gradual-fault result did not hold up</h2>
+  <p>Rung 19 reported that the same detector caught 51/60 (85%) gradual body faults at 1x. Rung 20 ran the same detector with the same settings on new test seeds.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th></th><th>Rung 19 test</th><th>Rung 20 test</th><th>Pooled</th></tr></thead>
+      <tbody>
+        <tr><td>Sudden body changes detected</td><td>53/60 (88%)</td><td>53/60 (88%)</td><td>106/120 (88%)</td></tr>
+        <tr><td>Gradual body changes detected</td><td>51/60 (85%)</td><td>37/60 (62%)</td><td>88/120 (73%)</td></tr>
+        <tr><td>Normal walks triggered</td><td>1/30 (3.3%)</td><td>4/120 (3.3%)</td><td>5/150 (3.3%)</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 8.</b> Detection by the same detector on two sets of test seeds at 1x noise.</figcaption>
+  </figure>
+
+  <p>Sudden detection repeated exactly. Gradual detection did not.</p>
+  <ul>
+    <li>Rung 20's training seeds gave 40/60 (66.7%) for gradual changes, close to the Rung 20 test result.</li>
+    <li>A Fisher exact test of 51/60 against 37/60 gives p = 0.007 (two-sided). It was run after seeing the data, so it is descriptive only.</li>
+    <li>The cause is not established. Chance variation between seed sets is the simplest explanation, but it has not been shown.</li>
+    <li>H1's bar was set using Rung 19's higher figure, so it assumed a gradual detection rate this run did not reach.</li>
+  </ul>
+  <p>The current estimate for gradual body faults at 1x is 73% (pooled, 88/120), not 85%.</p>
+</section>
+
+<section>
+  <h2><span class="num">7</span>Discussion</h2>
+  <p><strong>What the evidence supports, in simulation:</strong></p>
+  <ul>
+    <li>At 1x noise the pipeline misses its pre-registered bar. The claim failed.</li>
+    <li>Missed detections cause most of the loss: 30 of 33 lost body changes (90.9%) were never detected.</li>
+    <li>Once a body fault is detected, the classifier is nearly always right: 87/90 detected body faults were called body (96.7%).</li>
+    <li>False repairs were rare at 1x: 0/120 world events and 0/120 normal walks were called body. The 95% upper bound is 3.1% for each group of 120.</li>
+    <li>Performance falls steeply between 0.75x and 1.5x noise (exploratory).</li>
+  </ul>
+  <p><strong>What the evidence does not support:</strong></p>
+  <ul>
+    <li>That the pipeline works at 1x, or that it &ldquo;almost passed&rdquo;. It failed a pre-registered bar.</li>
+    <li>Anything about a real G1. No real robot was used.</li>
+    <li>That the robot can say which leg is at fault. Leg identification was not tested in this rung.</li>
+    <li>That the robot recognizes slippery floors or pushes well. 61/120 world events (50.8%) went unnoticed, and the score counts that silence as a correct &ldquo;no repair&rdquo;.</li>
+    <li>That a robot could run this without an estimate of its body velocity. Every part of the pipeline uses the simulator's body velocity.</li>
+  </ul>
+  <p>The result sharpens where the problem lies. Earlier rungs showed that diagnosis works when the change time is given. Rung 20 shows that diagnosis still works when the robot finds the change itself, provided it finds it. Detection of gradual faults at 1x is the main gap.</p>
+</section>
+
+<section>
+  <h2><span class="num">8</span>Limits</h2>
+  <div class="limitation"><div class="n">1</div><p><strong>Simulation only.</strong> One robot model, one walking policy, flat ground. Nothing ran on a real robot.</p></div>
+  <div class="limitation"><div class="n">2</div><p><strong>Seen faults only.</strong> The same change types and strengths were used in training and testing. Unseen faults were not tested.</p></div>
+  <div class="limitation"><div class="n">3</div><p><strong>Body linear velocity comes from the simulator</strong> (with noise added). A real G1 does not measure it directly and would need a state estimator. The detector and all three arms depend on it.</p></div>
+  <div class="limitation"><div class="n">4</div><p><strong>Arms A and C also use exact foot velocity and contact</strong> from the simulator.</p></div>
+  <div class="limitation"><div class="n">5</div><p><strong>The detector's threshold is set per noise level.</strong> A real robot would need to know its own noise level.</p></div>
+  <div class="limitation"><div class="n">6</div><p><strong>Simple noise.</strong> Noise is independent at every step. Real sensors also have bias, drift, delay and filtering. None of these were tested.</p></div>
+  <div class="limitation"><div class="n">7</div><p><strong>Clean policy inputs.</strong> The walking policy sees clean inputs.</p></div>
+  <div class="limitation"><div class="n">8</div><p><strong>Healthy start assumed.</strong> The detector calibrates on the first 5 s of each episode, so it assumes the robot starts healthy.</p></div>
+  <div class="limitation"><div class="n">9</div><p><strong>One change per episode.</strong> Changes persist. The push is a steady force, not a brief shove.</p></div>
+  <div class="limitation"><div class="n">10</div><p><strong>Small per-type samples.</strong> 30 episodes per type, so per-type rates are uncertain.</p></div>
+  <div class="limitation"><div class="n">11</div><p><strong>Whether 1x matches a real G1 is unknown.</strong> Public recordings from real G1 robots suggest leg joint-position noise of at most 0.0017 rad while walking (worst joint). That is at least about 6 times below 1x, and it is a loose upper bound. No public G1 data we found recorded joint velocity, gyro or linear velocity, so those channels remain open.</p></div>
+</section>
+
+<section>
+  <h2><span class="num">9</span>Next steps (proposals, not commitments)</h2>
+  <ul>
+    <li>Improve detection of gradual faults at 1x. The classifier is not the limit.</li>
+    <li>Measure joint-velocity and gyro noise on a real G1, then define the test noise level from that.</li>
+    <li>Replace the simulator's body velocity with an estimate built from sensors the robot has.</li>
+    <li>Any new claim needs new pre-registered bars and new test seeds.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">10</span>Reproducibility</h2>
+  <ul>
+    <li><strong>Code and results:</strong> repository <code>probnotas/self-model-research</code>, branch <code>claude/surprise-attribution-experiment-ivcvjp</code>, folder <code>rung20_g1_end_to_end/</code>.</li>
+    <li><strong>Commits:</strong> pre-registration <code>988cbca</code>, results <code>fb5dbf6</code>. A limit was added to <code>RESULTS.md</code> later (commit <code>8dbc993</code>). No numbers changed.</li>
+    <li><strong>Test seeds:</strong> 2100000 + 1000 x type index + episode number. The code checked them against every earlier G1 experiment's seeds.</li>
+    <li><strong>Hardware:</strong> one rented NVIDIA A40, about 0.6 GPU-hours including setup and training.</li>
+    <li><strong>Determinism:</strong> simulation reruns from the same seeds are close but not bit-identical. On training seeds at 1x, detection was 94/120 (78.3%) against Rung 19's 92/120 (76.7%) with the same settings.</li>
+    <li><strong>Data kept:</strong> the raw test rollouts (0.9 GB) were not kept. Every episode's trigger time and features were.</li>
+    <li><strong>Files:</strong> <code>PREREG.md</code>, <code>RESULTS.md</code>, <code>g20.py</code>, <code>results/test20.json</code> (all results), <code>results/rows_&lt;level&gt;.json</code> (every episode), <code>results/train20.json</code>.</li>
+  </ul>
+</section>
+
+<div class="paper-foot">
+  <span class="series-label">Self Model Research</span>
+  <ol class="series">
+    <li><span class="rung">Rung 1</span><a href="planner-hides-the-model.html">The Planner Hides the Model</a></li>
+    <li><span class="rung">Rung 2</span><a href="wrong-model-worse-than-none.html">A Wrong Model Is Worse Than None</a></li>
+    <li><span class="rung">Rung 3</span><a href="surprise-has-a-signature.html">Surprise Has a Signature</a></li>
+    <li><span class="rung">Rung 4</span><a href="the-margin-was-rigid.html">The Margin Was Rigid</a></li>
+    <li><span class="rung">Rung 5</span><a href="an-arc-of-elimination.html">An Arc of Elimination</a></li>
+    <li><span class="rung">Rung 6</span><a href="the-quiet-body.html">The Quiet Body</a></li>
+    <li><span class="rung">Rung 7</span><a href="why-prediction-error-falls.html">Why Prediction Error Falls When the Body Changes</a></li>
+    <li><span class="rung">Rung 8</span><a href="body-or-world.html">Body or World? Two Negative Results</a></li>
+    <li><span class="rung">Rung 9</span><a href="learning-without-forgetting.html">Learning a New Setting Without Forgetting the Old One</a></li>
+    <li aria-current="page"><span class="rung">Rung 10</span><span class="current">Can a Simulated Humanoid Notice a Change and Blame the Right Cause? <em>(this report)</em></span></li>
+  </ol>
+</div>
+</article>
+
+<footer>
+  <section class="band">
+    <canvas class="band-canvas" aria-hidden="true"></canvas>
+    <div class="band-inner">
+
+      <nav class="band-links">
+        <a href="index.html">Home</a>
+        <a href="notes.html">Research</a>
+        <a href="mailto:viranium.labs@gmail.com">Contact</a>
+      </nav>
+
+      <div class="band-foot">
+        <a class="band-logo" href="index.html"><img src="assets/logo.png" alt="EPI Labs"></a>
+        <div class="band-end">
+          <p class="band-tag">&#12302; Publish the limit, not the promise. &#12303;</p>
+          <p class="copyright">EPI Labs &copy; 2026</p>
+        </div>
+      </div>
+
+    </div>
+  </section>
+</footer>
+
+</body>
+</html>

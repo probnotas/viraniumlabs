@@ -26,6 +26,13 @@
 
   <p class="lede">EPI Labs is a research lab betting against data. We study how robots can keep learning as their bodies wear: noticing when the body changes, telling a worn motor from a slippery floor, and updating without forgetting what they already know. This research is the foundation for Talus, our lifelong-learning layer for humanoid robots.</p>
 
+  <a class="entry" href="notice-and-blame.html">
+    <div class="meta">Rung 10 &middot; Technical report &middot; December 2026</div>
+    <h3><span>Can a Simulated Humanoid Notice a Change and Blame the Right Cause?</span></h3>
+    <p>In simulation, a Unitree G1 humanoid model had to notice by itself that something changed while walking, then decide whether its body or the world was at fault. A pre-registered end-to-end test at the project's standard 1x noise level failed: 87/120 body changes (72.5%) were detected and called body, against a bar of 75%. No world event and no normal walk was called body (0/120 each). Most of the loss is in detection, not diagnosis: of 90 detected body changes, 87 were called body (96.7%). An earlier result for gradual faults did not replicate.</p>
+    <span class="entry-go">Read the report</span>
+  </a>
+
   <a class="entry" href="learning-without-forgetting.html">
     <div class="meta">Rung 9 &middot; Technical report &middot; December 2026</div>
     <h3><span>Learning a New Setting Without Forgetting the Old One</span></h3>
