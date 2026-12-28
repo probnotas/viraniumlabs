@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From One Humanoid to Twelve Bodies &middot; EPI Labs</title>
+<meta name="description" content="Five pre-registered experiments, in simulation only, on whether a robot can notice a change by itself and ask for a repair only when its own body is at fault. On 12 simulated bodies with sensor offset, drift and delay, all five Rung 25 hypotheses passed, but fast joint drift caused false repairs on arms in 73 of 108 long runs. Rung 11 of EPI Labs' self model research.">
+<link rel="stylesheet" href="style.css?v=40">
+<script src="script.js?v=40" defer></script>
+</head>
+<body>
+
+<nav class="nav">
+  <a class="home" href="index.html">Home</a>
+  <a href="notes.html">Research</a>
+  <a href="mailto:viranium.labs@gmail.com">Contact</a>
+</nav>
+
+<article class="paper">
+
+<a class="back" href="notes.html">&larr; Research</a>
+
+<header class="mast">
+  <p class="eyebrow">Technical Report &middot; Self Model Research &middot; Rung 11</p>
+  <h1>From One Humanoid to Twelve Bodies: Noticing a Change and Blaming the Right Cause</h1>
+  <p class="subtitle">Five pre-registered experiments in simulation. On 12 bodies with sensor offset, drift and delay, all five hypotheses passed. Under fast joint drift, the arms asked for repairs they did not need in 73 of 108 long runs.</p>
+  <div class="byline">
+    <span>12 simulated bodies</span><span>Offset, drift and delay</span><span>December 2026</span><span>Armaan Sharma</span>
+  </div>
+</header>
+
+<div class="abstract">
+  <h2>Abstract</h2>
+  <p>A robot that moves badly may have a damaged joint, or it may be on slippery ground or be pushed. Only the first needs a repair. We tested, in simulation only, whether one method can notice a change by itself, decide whether the robot's own body or the outside world is at fault, and ask for a repair only when it is the body. Nothing in this report ran on a real robot.</p>
+  <p>The main result is Rung 25. On 12 simulated set-ups (6 legged, 6 arms), with the onset of the change hidden and with sensor offset, drift and delay added to the readings, <strong>all five pre-registered hypotheses passed</strong>. At the moderate error level, every body reached at least 92.1% balanced accuracy, no body had more than 2.5% false repairs, and long normal runs gave 1 false repair in 35.8 hours.</p>
+  <p>The main weakness got no bar. <strong>Under fast joint-sensor drift (the harsh level), the arms often asked for repairs they did not need: 73 of 108 ten-minute normal runs (67.6%).</strong> The legged bodies had none. A second limit: in a small exploratory check on training seeds, the joint servo itself was given the wrong angle. Then <strong>all six arms failed</strong>, at 6.7% to 23.3% balanced accuracy. Everywhere else in these tests, controllers and servos read clean values.</p>
+</div>
+
+<div class="callout strong">
+  <span class="lbl">Status of this result</span>
+  <p>All five pre-registered hypotheses of Rung 25 passed, in simulation only. Its main weakness had no bar: under fast joint-sensor drift, the arms asked for repairs they did not need in 73 of 108 ten-minute normal runs (67.6%). In a small exploratory check where the joint servo also believed the wrong angle, all six arms failed. Nothing ran on a real robot, and the sensor-error sizes are assumptions, not measurements of these robots.</p>
+</div>
+
+<section>
+  <h2><span class="num">1</span>Question and motivation</h2>
+  <p>The project runs a numbered series of experiments. Each one is called a <strong>rung</strong>. This report covers Rungs 21 to 25 in the research repository; together they are Rung 11 in this report series. Rung numbers in the text follow the repository. All of them ask one question: can a robot notice by itself that something changed, and then ask for a repair only when its own body is at fault?</p>
+  <p>A few terms are used throughout.</p>
+  <ul>
+    <li><strong>Body fault:</strong> something wrong with the robot itself, such as a weak, damped or sticky joint or leg.</li>
+    <li><strong>World event:</strong> something outside the robot, such as slippery ground, a steady push or an obstacle.</li>
+    <li><strong>Repair request:</strong> the method's output. A repair request when nothing is wrong with the body is a <strong>false repair</strong>.</li>
+    <li><strong>Onset:</strong> the moment the change starts.</li>
+  </ul>
+  <p>The work has three stages. Rungs 21 and 22 stay on one simulated humanoid, the Unitree G1. Rungs 23 and 24 move to 12 simulated set-ups and use only signals a real robot has. Rung 25 adds sensor errors that are not random noise: offset, drift and delay.</p>
+</section>
+
+<section>
+  <h2><span class="num">2</span>Background: where Rung 20 left off</h2>
+  <p>Rung 20 ran on a simulated Unitree G1. A change detector passed its alarms to a body-or-world classifier. It <strong>failed</strong> its pre-registered claim. At the project's &ldquo;1x&rdquo; noise level it asked for a repair in 87 of 120 body faults (72.5%), against a bar of 75%. It made no false repairs. Most of the losses were changes it never noticed. It also used the simulator's own body velocity, which a real robot does not measure directly.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Rung</th><th>Bodies</th><th>New in this rung</th><th>Onset given?</th><th>Outcome</th></tr></thead>
+      <tbody>
+        <tr><td>21</td><td>G1</td><td>Noise set from real G1 data where possible; a more patient detector; faults growing over 120 s</td><td>No</td><td>Both claims pass, thin margins</td></tr>
+        <tr><td>22</td><td>G1</td><td>Re-checks every 5 s; repair only after 3 body verdicts in a row</td><td>No</td><td>All three claims pass</td></tr>
+        <tr><td>23</td><td>12</td><td>One procedure for 12 bodies; only signals a real robot has</td><td><strong>Yes</strong></td><td>H1, H2, H3 pass</td></tr>
+        <tr><td>24</td><td>12</td><td>Always checking, no separate detector; firm obstacles</td><td>No</td><td>All five pass</td></tr>
+        <tr><td><strong>25</strong></td><td>12</td><td>Sensor offset, drift and delay; 20 s start-up check</td><td>No</td><td><strong>All five pass; drift weakness on arms</strong></td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 1.</b> The five experiments and where Rung 20 left off. Rung numbers follow the research repository.</figcaption>
+  </figure>
+
+  <p>For every rung, the hypotheses, bars and code were committed and pushed before its test episodes were generated. Each test ran once, on new seeds, with no retuning. Only the listed hypotheses are confirmatory. Training-seed checks, rehearsals and anything marked &ldquo;no bar&rdquo; are not evidence for a claim.</p>
+</section>
+
+<section>
+  <h2><span class="num">3</span>Methods</h2>
+  <p>Everything in this section is simulation. Nothing ran on a real robot.</p>
+
+  <h3>3.1 Scoring: two kinds of accuracy</h3>
+  <p>The rungs use two different accuracy measures. They are not comparable with each other.</p>
+  <ul>
+    <li><strong>Plain accuracy (Rungs 21 and 22):</strong> the share of change episodes, body faults and world events pooled, where the decision was right. A body fault is right if it got a repair request. A world event is right if it did not.</li>
+    <li><strong>Balanced accuracy (Rungs 23 to 25):</strong> the average of two rates: body faults that got a repair request in time, and world events that did not get one. In Rungs 23 and 24, &ldquo;in time&rdquo; means the request's last window ended within 80 s of onset, or 160 s for slow faults. Balanced accuracy weighs body faults and world events equally, whatever their counts.</li>
+  </ul>
+  <p>The <strong>false-repair rate</strong> is the share of world events and normal runs that got a repair request.</p>
+  <p><strong>Falls.</strong> A world event can end in a fall, for example on slippery ground. The rules differ by rung. Rungs 21 and 23 counted a world event that ended in a fall as correct, since no repair was requested. Rungs 24 and 25 leave out world events that fall before three checks. That is why Rung 25 reports how many world events were &ldquo;counted&rdquo;.</p>
+  <p>The rungs used different episodes and rules. Comparing one rung with another is therefore not a paired test, except where this report says the same episodes were used.</p>
+
+  <h3>3.2 Rungs 21 and 22: one humanoid</h3>
+  <p><strong>Robot.</strong> The Unitree G1 humanoid walking on flat ground in simulation.</p>
+  <p><strong>Episodes.</strong> Rung 21 used 180 body faults, 120 world events and 120 normal walks, each scored at two noise profiles on the same walks.</p>
+  <ul>
+    <li><em>Body faults:</em> weak leg (position gain x0.7) and damped leg (joint damping x8). Each was sudden, grew over 40 s, or grew over 120 s.</li>
+    <li><em>World events:</em> slippery patch, slippery floor (friction x0.25; also growing over 120 s), and a steady push of 0.1 x body weight.</li>
+  </ul>
+  <p><strong>Noise.</strong> Independent Gaussian noise was added at every step. &ldquo;Stress&rdquo; is the project's earlier 1x level. <strong>&ldquo;Grounded&rdquo;</strong> is the project's name for a second level. Only joint position and gravity direction were set from recordings of a real G1, as upper bounds. The other channels keep the stress values; those are assumptions.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Channel</th><th>Stress (1x), standard deviation</th><th>Grounded multiplier</th></tr></thead>
+      <tbody>
+        <tr><td>Joint position</td><td>0.01 rad</td><td>0.17</td></tr>
+        <tr><td>Joint velocity</td><td>0.1 rad/s</td><td>1</td></tr>
+        <tr><td>Gravity direction</td><td>0.02</td><td>0.08</td></tr>
+        <tr><td>Gyro</td><td>0.05 rad/s</td><td>1</td></tr>
+        <tr><td>Body linear velocity</td><td>0.05 m/s</td><td>1</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 2.</b> Noise on G1 in Rungs 21 and 22.</figcaption>
+  </figure>
+
+  <p>In Rungs 21 and 22 the body's linear velocity still came from the simulator, with noise added.</p>
+  <p><strong>Detector.</strong> A <strong>self-model</strong> is a learned model of the robot's own dynamics. The detector accumulates the self-model's prediction error with a CUSUM (cumulative sum), which adds up small, steady excesses and triggers when the sum passes a threshold. Several detectors were tried. The primary one, C, was the most patient, chosen on training seeds.</p>
+  <p><strong>Classifier.</strong> In Rung 21 the classifier decides <strong>once</strong>, on the 10 s after the trigger. Rung 22 changes only this step (Section 4.2).</p>
+
+  <h3>3.3 Rungs 23 to 25: twelve set-ups</h3>
+  <p><strong>Bodies.</strong> Six legged: Unitree G1, G1 with its arms held out and moving (&ldquo;G1, arms in use&rdquo;), Unitree H1, Unitree Go1, ANYmal C and Brax Ant. Six arms: Franka Panda, WidowX 250, SO-ARM100, Kuka iiwa 14, Rethink Sawyer and UR5e. &ldquo;G1, arms in use&rdquo; is the same robot as G1 in a second set-up. So there are 12 set-ups, not 12 different robots.</p>
+  <p><strong>Tasks.</strong> The legged bodies walk straight on flat ground with trained policies. The arms repeat a scripted pick-and-place cycle under position servos. The carried object is a weight fixed to the hand, not a real grasp.</p>
+  <p><strong>Signals.</strong> Only joint positions, commands, gyro, accelerometer and orientation. Joint velocity is computed from positions. Body velocity is <strong>estimated</strong> by a small network. Every reading passes through one gateway that refuses anything else.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Noise (standard deviation)</th><th>Joint position</th><th>Orientation</th><th>Gyro</th><th>Accelerometer</th></tr></thead>
+      <tbody>
+        <tr><td>Grounded</td><td>0.0017 rad</td><td>0.0016</td><td>0.05 rad/s</td><td>0.3 m/s2</td></tr>
+        <tr><td>Stress</td><td>0.01 rad</td><td>0.02</td><td>0.05 rad/s</td><td>0.3 m/s2</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 3.</b> Noise in Rungs 23 to 25, per channel.</figcaption>
+  </figure>
+
+  <p><strong>Changes.</strong></p>
+  <ul>
+    <li><em>Legged, body:</em> one leg weak (0.7x) or damped, each sudden or growing over 120 s.</li>
+    <li><em>Legged, world:</em> slippery patch, slippery floor, one-foot slippery strip (friction 0.25x), and a steady push (0.1x body weight).</li>
+    <li><em>Arms, body:</em> one of the first four joints weak (0.7x), damped, or with added friction, each sudden or growing over 120 s.</li>
+    <li><em>Arms, world:</em> a steady force on the hand equal to the weight of the rated payload, and a springy obstacle on the path.</li>
+    <li><em>Arms, load:</em> a heavier carried object. It is reported but not scored, because it has no right answer here.</li>
+  </ul>
+  <p>Damping and friction were sized to look about as large as the weak fault. G1 keeps x8 damping.</p>
+  <p><strong>Method.</strong> One procedure, with separate models and a separate classifier for each body (Fig. 1).</p>
+  <ol>
+    <li><strong>Self-model:</strong> a small neural network, trained on normal operation only, predicts the robot's own readings 0.5 s ahead.</li>
+    <li><strong>Fingerprint:</strong> a set of features computed over 10 s of prediction error. They measure how much of the error an actuator fault would explain, how concentrated the error is in one leg or joint, and whether it follows effort or speed. Legged bodies add a per-leg inverse model and errors in velocity, turning and tilt. Arms add how well one outside force on the hand would explain the error.</li>
+    <li><strong>Classifier:</strong> logistic regression, body against (world or normal).</li>
+    <li><strong>Three-in-a-row rule:</strong> a fingerprint is classified every 5 s. Three body verdicts in a row give a repair request.</li>
+  </ol>
+  <p><strong>Episodes.</strong> Rung 23 used 30 episodes per change type and 60 normal runs per body. Rung 24 kept these and added 18 normal runs of 10 minutes per body.</p>
+
+  <h3>3.4 Rung 25: sensor offset, drift and delay</h3>
+  <p>Earlier rungs had only random noise, independent at each step. Real sensors also read slightly wrong (<strong>offset</strong>), wander over time (<strong>drift</strong>) and arrive late (<strong>delay</strong>). On practice seeds, 10 ms of delay broke the Rung 24 method on the Go1, the Ant and the arms.</p>
+  <p><strong>Error levels.</strong> Each run draws each error evenly between zero and a maximum, on top of grounded noise. Every episode is read at three levels: <strong>grounded</strong> (no added errors), <strong>moderate</strong> and <strong>harsh</strong>. The same episodes are used at all three levels.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th></th><th>Moderate, up to</th><th>Harsh, up to</th><th>Basis</th></tr></thead>
+      <tbody>
+        <tr><td>Joint offset, per joint</td><td>0.01 rad</td><td>0.02 rad</td><td>Humanoid training ranges [S1], [S2]</td></tr>
+        <tr><td>Joint drift over 10 min</td><td>0.002 rad</td><td>0.01 rad</td><td><strong>No source.</strong> The project's own choice</td></tr>
+        <tr><td>Gyro offset</td><td>0.005 rad/s</td><td>0.0175 rad/s</td><td>A training range [S3]; an IMU data sheet [S4]</td></tr>
+        <tr><td>Accelerometer offset</td><td>0.1 m/s2</td><td>0.3 m/s2</td><td>Same two sources</td></tr>
+        <tr><td>Tilt offset</td><td>0.01</td><td>0.03</td><td>Follows from the accelerometer offset</td></tr>
+        <tr><td>Delay, all sensors</td><td>10 ms</td><td>20 ms</td><td>A Go1 system [S5]; a newly built humanoid [S6]</td></tr>
+        <tr><td>Extra IMU delay, legged only</td><td>5 ms</td><td>20 ms</td><td>The same humanoid [S6]</td></tr>
+        <tr><td>Delay jitter (standard deviation)</td><td>1 ms</td><td>2 ms</td><td>A real quadruped [S7]</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 4.</b> Rung 25 sensor-error levels and their sources.</figcaption>
+  </figure>
+
+  <p>These are mostly ranges that researchers chose for training. <strong>They are not measurements of these 12 robots.</strong> Drift is a straight line. Delay is constant within a run apart from jitter, and shared by all joints.</p>
+  <p><strong>What is new in the method.</strong> A <strong>20 s start-up check</strong>. Assuming the robot is healthy at start-up, it uses the self-model to estimate joint offsets and sensor delays together, from commands and readings only. It corrects for them afterwards. It never updates later, because updating could teach it to accept a slowly growing fault. The classifier, its cutoff and the normal ranges were refit on training episodes at all three levels. The method is not told which level applies.</p>
+  <p><strong>Assumption.</strong> Only the <em>readings</em> carry these errors. <strong>The robots' controllers and joint servos still use clean values.</strong> Section 8.2 reports a small check where this is not true.</p>
+  <p><strong>Episodes per body.</strong> 30 per change type, 60 normal runs, 18 normal runs of 10 minutes, and 20 runs with a fault already present at start-up (no bar).</p>
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/twelve-pipeline.png" target="_blank" rel="noopener"><img src="/assets/twelve-pipeline.png" alt="Pipeline diagram: readings and commands pass a 20 second start-up check, then the self-model predicts its own readings and its error feeds a 10 second fingerprint every 5 seconds, a classifier judges each one, and three body verdicts in a row give a repair request."></a></div>
+    <figcaption><b>Figure 1.</b> The Rung 25 method. Readings and commands pass a 20 s start-up check. The self-model's prediction error feeds a 10 s fingerprint every 5 s, and a classifier judges each one. Three body verdicts in a row give a repair request. Rungs 23 and 24 used the same chain without the start-up check. Simulation only.</figcaption>
+  </figure>
+
+</section>
+
+<section>
+  <h2><span class="num">4</span>The path on one humanoid: Rungs 21 and 22</h2>
+
+  <h3>4.1 Rung 21: grounded noise and slow faults</h3>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th></th><th>Profile</th><th>Measure</th><th>Bar</th><th>Result</th><th>95% CI (%)</th><th></th></tr></thead>
+      <tbody>
+        <tr><td>G1</td><td>grounded</td><td>body faults with a repair request</td><td>≥ 85%</td><td>160/180 = 88.9%</td><td>83.9 to 93.3</td><td>pass</td></tr>
+        <tr><td>G2</td><td>grounded</td><td>world events called body</td><td>≤ 5%</td><td>6/120 = 5.0%</td><td>1.7 to 9.2</td><td>pass, exactly at the limit</td></tr>
+        <tr><td>G3</td><td>grounded</td><td>normal walks called body</td><td>≤ 5%</td><td>0/120 = 0%</td><td>0.0 to 3.1</td><td>pass</td></tr>
+        <tr><td>G4</td><td>grounded</td><td>plain accuracy</td><td>≥ 90%</td><td>274/300 = 91.3%</td><td>88.0 to 94.3</td><td>pass</td></tr>
+        <tr><td>S1</td><td>stress</td><td>body faults with a repair request</td><td>≥ 75%</td><td>160/180 = 88.9%</td><td>83.9 to 93.3</td><td>pass</td></tr>
+        <tr><td>S2a</td><td>stress</td><td>world events called body</td><td>≤ 10%</td><td>1/120 = 0.8%</td><td>0.0 to 2.5</td><td>pass</td></tr>
+        <tr><td>S2b</td><td>stress</td><td>normal walks called body</td><td>≤ 10%</td><td>0/120 = 0%</td><td>0.0 to 3.1</td><td>pass</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 5.</b> Rung 21 hypotheses (confirmatory).</figcaption>
+  </figure>
+
+  <p>Both claims passed, with thin margins. The authors had forecast that the grounded claim would fail.</p>
+  <ul>
+    <li>G2 passed exactly at its limit.</li>
+    <li>G4 depends on the fall rule. If falls on slippery ground counted as wrong, G4 would have been 261/300 (87.0%), a fail.</li>
+    <li><strong>The main failure was the leg weakening over 120 s.</strong> It was called body in only 10/30 grounded (33.3%) and 16/30 stress (53.3%). These were all 20 of the grounded misses. The change was noticed early, while it was still mild, and blamed on the world.</li>
+    <li>All 6 grounded false repairs were steady pushes.</li>
+    <li>Part of the gain over Rung 20 is simply that more time was allowed.</li>
+  </ul>
+
+  <h3>4.2 Rung 22: keep checking</h3>
+  <p><strong>The only new part.</strong> After the trigger, a new 10 s window is classified every 5 s. A repair is requested only after <strong>three body verdicts in a row</strong>. Nothing was refit. The rule was chosen on Rung 21's test walks, which were already used up, and then tested on 600 new walks.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th></th><th>Profile</th><th>Measure</th><th>Bar</th><th>Result</th><th></th></tr></thead>
+      <tbody>
+        <tr><td>G1</td><td>grounded</td><td>body faults with a repair request</td><td>≥ 95%</td><td>180/180 = 100%</td><td>pass</td></tr>
+        <tr><td>G2</td><td>grounded</td><td>world events called body</td><td>≤ 5%</td><td>6/150 = 4.0%</td><td>pass, thin (7 allowed)</td></tr>
+        <tr><td>G3</td><td>grounded</td><td>normal walks called body</td><td>≤ 5%</td><td>0/120 = 0%</td><td>pass</td></tr>
+        <tr><td>G4</td><td>grounded</td><td>weak leg over 120 s called body</td><td>≥ 80%</td><td>30/30 = 100%</td><td>pass</td></tr>
+        <tr><td>S1</td><td>stress</td><td>body faults with a repair request</td><td>≥ 90%</td><td>177/180 = 98.3%</td><td>pass</td></tr>
+        <tr><td>S2</td><td>stress</td><td>world events called body</td><td>≤ 5%</td><td>0/150 = 0%</td><td>pass</td></tr>
+        <tr><td>S3</td><td>stress</td><td>normal walks called body</td><td>≤ 5%</td><td>0/120 = 0%</td><td>pass</td></tr>
+        <tr><td>N1</td><td>grounded</td><td>new kinds of world event called body</td><td>≤ 10%</td><td>0/90 = 0%</td><td>pass</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 6.</b> Rung 22 hypotheses (confirmatory).</figcaption>
+  </figure>
+
+  <p>All three claims passed. The same walks were also scored with Rung 21's decide-once rule. This is a paired comparison on the same episodes, but it had no bar.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Profile</th><th>Rule</th><th>Body faults</th><th>Weak leg over 120 s</th><th>World called body</th></tr></thead>
+      <tbody>
+        <tr><td>Grounded</td><td>decide once</td><td>155/180 (86.1%)</td><td>5/30 (16.7%)</td><td>13/150 (8.7%)</td></tr>
+        <tr><td>Grounded</td><td>3 in a row</td><td>180/180 (100%)</td><td>30/30 (100%)</td><td>6/150 (4.0%)</td></tr>
+        <tr><td>Stress</td><td>decide once</td><td>161/180 (89.4%)</td><td>19/30 (63.3%)</td><td>0/150 (0%)</td></tr>
+        <tr><td>Stress</td><td>3 in a row</td><td>177/180 (98.3%)</td><td>28/30 (93.3%)</td><td>0/150 (0%)</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 7.</b> Rung 22 walks scored with both rules. Same walks; no bar.</figcaption>
+  </figure>
+
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/twelve-g1-slow-leg.png" target="_blank" rel="noopener"><img src="/assets/twelve-g1-slow-leg.png" alt="Bars for the G1 leg weakening over 120 seconds: decide once gives 5 of 30 grounded and 19 of 30 stress; three in a row gives 30 of 30 grounded and 28 of 30 stress."></a></div>
+    <figcaption><b>Figure 4.</b> Rung 22, the G1 leg weakening over 120 s. The same walks were scored with the decide-once rule and the three-in-a-row rule, at both noise levels. Simulation only.</figcaption>
+  </figure>
+
+  <p>Re-checking fixed the slow weak leg (Fig. 4). An early, mild verdict no longer settles the case.</p>
+  <ul>
+    <li>All 6 grounded false repairs were steady pushes again (6 of 60 pushes, 10.0%).</li>
+    <li><strong>N1 is partly silence.</strong> Only 46 of the 90 new world events (51.1%) were noticed and checked at least three times. All 46 were judged right. The rest were never judged.</li>
+    <li>Milder faults than those tuned on (no bar): 59/60 (98.3%) grounded, but only 18/60 (30.0%) at stress.</li>
+    <li><strong>The price is time.</strong> The median time from onset to a repair request was about 23 s for a sudden weak leg and 88 s for one growing over 120 s (grounded).</li>
+    <li>Two limits led to the next rung. Body velocity still came from the simulator, and the detector needed different settings for each noise level.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">5</span>Twelve set-ups: Rungs 23 and 24</h2>
+  <p><strong>Rung 23 gave the method the onset time.</strong> It therefore tests only the body-or-world decision, not detection. <strong>Rung 24 hid the onset.</strong> Checks run every 5 s from start-up, the onset falls at a random time between 30 and 90 s, the classifier was refit, and 18 long normal runs per body were added. Rung 24 has no separate detector.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Rung</th><th>Hypothesis</th><th>Needed</th><th>Result</th><th></th></tr></thead>
+      <tbody>
+        <tr><td>23</td><td>H1 grounded balanced accuracy ≥ 90%, none under 80%</td><td>10 of 12</td><td>12 of 12; lowest 92.5%</td><td>pass</td></tr>
+        <tr><td>23</td><td>H2 grounded false repairs ≤ 5%</td><td>10 of 12</td><td>11 of 12; SO-ARM100 missed at 5.8%</td><td>pass</td></tr>
+        <tr><td>23</td><td>H3 stress balanced accuracy ≥ 80%</td><td>9 of 12</td><td>12 of 12; lowest 86.1%</td><td>pass</td></tr>
+        <tr><td>24</td><td>H1 grounded balanced accuracy ≥ 90%, none under 80%</td><td>10 of 12</td><td>12 of 12; lowest 92.9%</td><td>pass</td></tr>
+        <tr><td>24</td><td>H2 grounded false repairs ≤ 5%</td><td>10 of 12</td><td>12 of 12; highest 1.7%</td><td>pass</td></tr>
+        <tr><td>24</td><td>H3 stress balanced accuracy ≥ 80%</td><td>9 of 12</td><td>12 of 12; lowest 85.6%</td><td>pass</td></tr>
+        <tr><td>24</td><td>H4 long normal operation, grounded</td><td>at most 2</td><td>0 false repairs in 35.7 hours</td><td>pass</td></tr>
+        <tr><td>24</td><td>H5 firm obstacle called body, grounded</td><td>at most 15 of 150, 20% per arm</td><td>2 of 150 (1.3%); at most 1 of 30 on any arm</td><td>pass</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 8.</b> Rung 23 and 24 hypotheses (confirmatory). Rung 23 was given the onset; Rung 24 was not.</figcaption>
+  </figure>
+
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Body</th><th>Rung 23 grounded</th><th>Rung 23 stress</th><th>Rung 24 grounded</th><th>Rung 24 stress</th></tr></thead>
+      <tbody>
+        <tr><td>Unitree G1</td><td>100.0%</td><td>100.0%</td><td>100.0%</td><td>100.0%</td></tr>
+        <tr><td>G1, arms in use</td><td>92.5%</td><td>92.5%</td><td>92.9%</td><td>92.9%</td></tr>
+        <tr><td>Unitree H1</td><td>93.8%</td><td>93.8%</td><td>96.6%</td><td>95.9%</td></tr>
+        <tr><td>Unitree Go1</td><td>100.0%</td><td>100.0%</td><td>100.0%</td><td>100.0%</td></tr>
+        <tr><td>ANYmal C</td><td>99.6%</td><td>99.6%</td><td>100.0%</td><td>100.0%</td></tr>
+        <tr><td>Brax Ant</td><td>99.6%</td><td>99.2%</td><td>99.5%</td><td>99.5%</td></tr>
+        <tr><td>Franka Panda</td><td>99.2%</td><td>95.8%</td><td>99.7%</td><td>95.6%</td></tr>
+        <tr><td>WidowX 250</td><td>96.4%</td><td>88.6%</td><td>98.1%</td><td>88.6%</td></tr>
+        <tr><td>SO-ARM100</td><td>93.9%</td><td>93.6%</td><td>98.3%</td><td>95.6%</td></tr>
+        <tr><td>Kuka iiwa 14</td><td>96.9%</td><td>86.1%</td><td>94.4%</td><td>85.6%</td></tr>
+        <tr><td>Rethink Sawyer</td><td>98.6%</td><td>97.8%</td><td>98.6%</td><td>93.6%</td></tr>
+        <tr><td>UR5e</td><td>99.4%</td><td>93.9%</td><td>100.0%</td><td>95.0%</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 9.</b> Balanced accuracy per body in Rungs 23 and 24. Different episodes, not a paired comparison.</figcaption>
+  </figure>
+
+  <p>All values are balanced accuracy. The two rungs used different episodes and fall rules, so the columns are not a paired comparison.</p>
+  <ul>
+    <li><strong>False repairs, all bodies, grounded:</strong> Rung 23, 11 of 1,800 (0.6%). Rung 24, 6 of 1,634 (0.4%).</li>
+    <li><strong>Rung 23 hid a weakness.</strong> Its obstacle was too soft to notice on several arms. A 4x firmer obstacle was called a body fault on the Franka in 6 of 8 practice episodes (practice, no bar). Rung 24 trained and tested with firm obstacles: 0 of 30 on the Franka.</li>
+    <li>The Kuka iiwa's obstacle never became noticeable enough, so Rung 24's H5 covers five arms.</li>
+    <li>At stress, the long normal runs in Rung 24 gave 4 false repairs, all on arms. H4 covered only the grounded level.</li>
+    <li><strong>The method does more than notice change.</strong> A baseline rule, &ldquo;anything unusual is a body fault&rdquo;, scored 48.8% to 68.9% grounded balanced accuracy on Rung 24's episodes (no bar).</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">6</span>Imperfect sensors: Rung 25 (main result)</h2>
+
+  <h3>6.1 Hypotheses</h3>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Hypothesis</th><th>Needed</th><th>Result</th><th></th></tr></thead>
+      <tbody>
+        <tr><td><strong>H1</strong> moderate balanced accuracy ≥ 90%, none under 80%</td><td>10 of 12</td><td>12 of 12; lowest 92.1%</td><td><strong>pass</strong></td></tr>
+        <tr><td><strong>H2</strong> moderate false repairs ≤ 5%</td><td>10 of 12</td><td>12 of 12; highest 2.5%</td><td><strong>pass</strong></td></tr>
+        <tr><td><strong>H3</strong> harsh balanced accuracy ≥ 80%</td><td>9 of 12</td><td>12 of 12; lowest 88.6%</td><td><strong>pass</strong></td></tr>
+        <tr><td><strong>H4</strong> long normal operation, moderate</td><td>at most 2</td><td>1 false repair in 35.8 hours</td><td><strong>pass</strong></td></tr>
+        <tr><td><strong>H5</strong> no added errors, balanced accuracy ≥ 90%, none under 80%</td><td>10 of 12</td><td>12 of 12; lowest 92.1%</td><td><strong>pass</strong></td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 10.</b> Rung 25 hypotheses (confirmatory).</figcaption>
+  </figure>
+
+  <p>All five hypotheses passed. H4 covers the moderate level only. No hypothesis covered long runs at the harsh level (Section 7.1).</p>
+
+  <h3>6.2 Per body</h3>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Body</th><th>No added errors</th><th>Moderate (95% CI)</th><th>False repairs</th><th>Harsh (95% CI)</th><th>False repairs</th><th>World events counted</th></tr></thead>
+      <tbody>
+        <tr><td>Unitree G1</td><td>100.0%</td><td>100.0% (100.0 to 100.0)</td><td>0/153</td><td>100.0% (100.0 to 100.0)</td><td>0/153</td><td>93 of 120</td></tr>
+        <tr><td>G1, arms in use</td><td>92.1%</td><td>92.1% (88.8 to 95.4)</td><td>0/96</td><td>92.1% (88.8 to 95.4)</td><td>0/96</td><td>36 of 120</td></tr>
+        <tr><td>Unitree H1</td><td>95.4%</td><td>95.4% (92.5 to 97.9)</td><td>0/131</td><td>95.8% (93.3 to 98.3)</td><td>0/131</td><td>71 of 120</td></tr>
+        <tr><td>Unitree Go1</td><td>100.0%</td><td>100.0% (100.0 to 100.0)</td><td>0/180</td><td>100.0% (100.0 to 100.0)</td><td>0/180</td><td>120 of 120</td></tr>
+        <tr><td>ANYmal C</td><td>100.0%</td><td>100.0% (100.0 to 100.0)</td><td>0/180</td><td>100.0% (100.0 to 100.0)</td><td>0/180</td><td>120 of 120</td></tr>
+        <tr><td>Brax Ant</td><td>100.0%</td><td>100.0% (100.0 to 100.0)</td><td>0/171</td><td>100.0% (100.0 to 100.0)</td><td>0/171</td><td>111 of 120</td></tr>
+        <tr><td>Franka Panda</td><td>98.9%</td><td>98.1% (95.6 to 100.0)</td><td>3/120</td><td>98.1% (95.6 to 100.0)</td><td>5/120</td><td>60 of 60</td></tr>
+        <tr><td>WidowX 250</td><td>93.1%</td><td>93.1% (90.6 to 95.6)</td><td>0/120</td><td>88.6% (85.6 to 91.7)</td><td>8/120</td><td>60 of 60</td></tr>
+        <tr><td>SO-ARM100</td><td>99.4%</td><td>99.7% (99.2 to 100.0)</td><td>0/120</td><td>99.2% (98.1 to 100.0)</td><td>0/120</td><td>60 of 60</td></tr>
+        <tr><td>Kuka iiwa 14</td><td>93.9%</td><td>94.2% (91.7 to 96.4)</td><td>0/120</td><td>91.4% (88.6 to 93.9)</td><td>6/120</td><td>60 of 60</td></tr>
+        <tr><td>Rethink Sawyer</td><td>100.0%</td><td>99.7% (99.2 to 100.0)</td><td>0/120</td><td>98.1% (95.8 to 99.7)</td><td>10/120</td><td>60 of 60</td></tr>
+        <tr><td>UR5e</td><td>98.6%</td><td>98.6% (96.7 to 100.0)</td><td>3/120</td><td>96.9% (94.2 to 99.2)</td><td>4/120</td><td>60 of 60</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 11.</b> Rung 25 per body at the three error levels.</figcaption>
+  </figure>
+
+  <p>Accuracies are balanced accuracy. &ldquo;False repairs&rdquo; counts world events (counted ones only) and normal runs that got a repair request. A 100 to 100 interval only means there were no errors to resample. With 0 errors in 120, the true rate could still be about 3%. The three levels share episodes, so they are not independent evidence.</p>
+
+  <h3>6.3 Against the frozen Rung 24 method (no bar)</h3>
+  <p>The frozen Rung 24 method was run on the same episodes and the same readings. This is a paired comparison, but it had no bar.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Body</th><th>Moderate, Rung 24 method</th><th>Moderate, Rung 25</th><th>Harsh, Rung 24 method</th><th>Harsh, Rung 25</th></tr></thead>
+      <tbody>
+        <tr><td>Unitree G1</td><td>98.1%</td><td>100.0%</td><td>93.7%</td><td>100.0%</td></tr>
+        <tr><td>G1, arms in use</td><td>92.1%</td><td>92.1%</td><td>90.8%</td><td>92.1%</td></tr>
+        <tr><td>Unitree H1</td><td>89.9%</td><td>95.4%</td><td>67.2%</td><td>95.8%</td></tr>
+        <tr><td>Unitree Go1</td><td>32.9%</td><td>100.0%</td><td>25.8%</td><td>100.0%</td></tr>
+        <tr><td>ANYmal C</td><td>77.9%</td><td>100.0%</td><td>66.3%</td><td>100.0%</td></tr>
+        <tr><td>Brax Ant</td><td>76.4%</td><td>100.0%</td><td>66.1%</td><td>100.0%</td></tr>
+        <tr><td>Franka Panda</td><td>44.7%</td><td>98.1%</td><td>26.4%</td><td>98.1%</td></tr>
+        <tr><td>WidowX 250</td><td>50.8%</td><td>93.1%</td><td>34.2%</td><td>88.6%</td></tr>
+        <tr><td>SO-ARM100</td><td>11.9%</td><td>99.7%</td><td>1.4%</td><td>99.2%</td></tr>
+        <tr><td>Kuka iiwa 14</td><td>59.2%</td><td>94.2%</td><td>49.7%</td><td>91.4%</td></tr>
+        <tr><td>Rethink Sawyer</td><td>52.5%</td><td>99.7%</td><td>36.9%</td><td>98.1%</td></tr>
+        <tr><td>UR5e</td><td>20.0%</td><td>98.6%</td><td>8.9%</td><td>96.9%</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 12.</b> Rung 25 against the frozen Rung 24 method on the same episodes and readings (no bar).</figcaption>
+  </figure>
+
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/twelve-per-body.png" target="_blank" rel="noopener"><img src="/assets/twelve-per-body.png" alt="Paired horizontal bars for 12 bodies at the moderate error level. The Rung 25 method is at or above the 90 percent bar on every body, from 92.1 to 100 percent. The frozen Rung 24 method ranges from 11.9 percent on SO-ARM100 to 98.1 percent on G1."></a></div>
+    <figcaption><b>Figure 2.</b> Balanced accuracy per body at the moderate error level: the Rung 25 method against the frozen Rung 24 method on the same episodes and readings, with the 90% bar for H1. The comparison had no bar. Simulation only.</figcaption>
+  </figure>
+
+  <p>Across all bodies, the frozen Rung 24 method made 527 false repairs out of 1,634 (32.3%) at moderate, against 6 of 1,631 (0.4%) for Rung 25. At harsh it made 745 of 1,641 (45.4%), against 33 of 1,631 (2.0%).</p>
+  <p>Two things changed at once: the start-up check and the refit on all three levels. <strong>This test does not separate them.</strong> The gain cannot be credited to the start-up check alone.</p>
+</section>
+
+<section>
+  <h2><span class="num">7</span>Where it fails</h2>
+
+  <h3>7.1 Fast joint drift on arms</h3>
+  <p>The table counts 10-minute normal runs that got a false repair, out of 18 per arm and level. The legged bodies had none at any level in the test.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Arm</th><th>No added errors</th><th>Moderate</th><th>Harsh</th></tr></thead>
+      <tbody>
+        <tr><td>Franka Panda</td><td>0</td><td>0</td><td>15</td></tr>
+        <tr><td>WidowX 250</td><td>0</td><td>0</td><td>13</td></tr>
+        <tr><td>SO-ARM100</td><td>0</td><td>0</td><td>12</td></tr>
+        <tr><td>Kuka iiwa 14</td><td>0</td><td>0</td><td>10</td></tr>
+        <tr><td>Rethink Sawyer</td><td>1</td><td>1</td><td>9</td></tr>
+        <tr><td>UR5e</td><td>0</td><td>0</td><td>14</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 13.</b> Rung 25: 10-minute normal runs with a false repair, per arm (18 runs each). No bar covered the harsh level.</figcaption>
+  </figure>
+
+
+  <figure class="chart">
+    <div class="plate-box"><a href="/assets/twelve-drift-long-runs.png" target="_blank" rel="noopener"><img src="/assets/twelve-drift-long-runs.png" alt="Grouped bars for six arms: long runs with a false repair out of 18, at no added errors, moderate and harsh. All are 0 at the first two levels except Rethink Sawyer with 1 each; at harsh they are 15, 13, 12, 10, 9 and 14."></a></div>
+    <figcaption><b>Figure 3.</b> Rung 25: 10-minute normal runs with a false repair, per arm, at the three error levels (18 runs each). The legged bodies had none. No pre-registered bar covered the harsh level. Simulation only.</figcaption>
+  </figure>
+
+  <p>At harsh, 73 of 108 long runs on arms (67.6%) ended with a false repair. The first request came at 165 s, and half had come by 380 s. H4 covers only the moderate level, so no bar caught this. Hours of drift were not tested at any level.</p>
+  <p>A likely reason, not tested directly: the start-up check estimates offsets once and never updates, by design, so that it cannot learn to accept a slowly growing fault. Drift that builds up after start-up is never corrected. At the harsh level, drift can reach 0.01 rad in 10 minutes. Section 8.1 shows that drift alone reproduces the problem on training seeds.</p>
+
+  <h3>7.2 Other weak spots</h3>
+  <ul>
+    <li><strong>G1, arms in use: thin evidence.</strong> Only 36 of 120 world events (30.0%) were counted, because it usually fell. It caught 11 of 30 sudden weak legs (36.7%). This does not depend on sensor errors: its balanced accuracy is 92.1% at every level.</li>
+    <li><strong>H1:</strong> missed 11 of 30 sudden damped legs (36.7%) at moderate.</li>
+    <li><strong>WidowX 250, slow weakness:</strong> caught 19 of 30 (63.3%) at moderate and 12 of 30 (40.0%) at harsh.</li>
+    <li><strong>Kuka iiwa 14, friction:</strong> caught 21 of 30 sudden (70.0%) and 22 of 30 slow (73.3%) at moderate.</li>
+    <li><strong>Fault already present at start-up (no bar):</strong> caught in 207 of 222 counted runs (93.2%) at moderate. The WidowX 250 caught only 7 of 20 (35.0%). On G1 with arms in use only 3 of 20 runs (15.0%) counted. A fault present at start-up breaks the start-up check's assumption that the robot is healthy.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">8</span>After the test (exploratory)</h2>
+  <p>Everything in this section was run after the Rung 25 test, on training seeds, with no bar. None of it is evidence for a claim.</p>
+
+  <h3>8.1 Which error does the damage</h3>
+  <p>One harsh error at a time. Each cell gives body faults caught; false repairs on world events and normal runs; and false repairs in long runs.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Error</th><th>Legged</th><th>Arms</th></tr></thead>
+      <tbody>
+        <tr><td>None</td><td>117/120, 0/153, 0/36</td><td>170/180, 1/120, 0/36</td></tr>
+        <tr><td>Joint offset</td><td>117/120, 0/153, 0/36</td><td>170/180, 1/120, 0/36</td></tr>
+        <tr><td>Joint drift</td><td>117/120, 0/153, 0/36</td><td>164/180, 8/120, 20/36</td></tr>
+        <tr><td>IMU offsets</td><td>117/120, 0/153, 0/36</td><td>not used</td></tr>
+        <tr><td>Delay</td><td>117/120, 0/153, 0/36</td><td>168/180, 1/120, 0/36</td></tr>
+        <tr><td>Extra IMU delay</td><td>117/120, 0/153, 0/36</td><td>not used</td></tr>
+        <tr><td>Jitter</td><td>117/120, 0/153, 0/36</td><td>170/180, 1/120, 0/36</td></tr>
+        <tr><td>All together</td><td>117/120, 0/153, 1/36</td><td>165/180, 7/120, 21/36</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 14.</b> Exploratory, training seeds, no bar: one harsh error at a time.</figcaption>
+  </figure>
+
+  <p>On arms, drift alone reproduces the long-run false repairs: 20 of 36 runs (55.6%), against 21 of 36 (58.3%) with every error together. Offset, delay and jitter alone change little. This fits the start-up check handling the errors present when it runs, but not drift that builds up afterwards. It is a pattern on training seeds, not a tested cause.</p>
+
+  <h3>8.2 When the servo believes the wrong angle too</h3>
+  <p>Everywhere else in Rung 25, only the reading was wrong. The joint servo still held the true angle. On many real robots the servo uses the same sensor as the reading. This version was run on training seeds, at the harsh level only, with no bar.</p>
+  <p>In the first run, seven bodies failed: all six arms and G1 with arms in use. The other five were unchanged, at 95% to 100%. Those seven are exactly the bodies with a joint that never moves in normal operation. For such a joint, the self-model's input scaling divided by almost zero, so a tiny wrong angle became a huge input. That was a bug. It was fixed, and the same episodes were run again on those seven bodies.</p>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Body</th><th>As first run</th><th>False repairs</th><th>With the scaling bug fixed</th><th>False repairs</th></tr></thead>
+      <tbody>
+        <tr><td>G1, arms in use</td><td>32.5%</td><td>17/22</td><td>97.5%</td><td>0/17</td></tr>
+        <tr><td>Franka Panda</td><td>10.0%</td><td>20/20</td><td>21.7%</td><td>18/20</td></tr>
+        <tr><td>WidowX 250</td><td>8.3%</td><td>20/20</td><td>8.3%</td><td>19/20</td></tr>
+        <tr><td>SO-ARM100</td><td>5.0%</td><td>20/20</td><td>11.7%</td><td>17/20</td></tr>
+        <tr><td>Kuka iiwa 14</td><td>6.7%</td><td>20/20</td><td>23.3%</td><td>18/20</td></tr>
+        <tr><td>Rethink Sawyer</td><td>5.0%</td><td>20/20</td><td>20.0%</td><td>18/20</td></tr>
+        <tr><td>UR5e</td><td>6.7%</td><td>20/20</td><td>6.7%</td><td>20/20</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 15.</b> Exploratory, training seeds, harsh level, no bar: the servo also believes the wrong angle.</figcaption>
+  </figure>
+
+  <ul>
+    <li><strong>G1 with arms in use recovered fully.</strong> Its failure was only the bug.</li>
+    <li><strong>All six arms still fail,</strong> at 6.7% to 23.3% balanced accuracy. The bug was not the main reason.</li>
+    <li><strong>The remaining cause is not established.</strong> One candidate is that the start-up check corrects the reading but not the command. That was not tested.</li>
+    <li>These are small samples on training seeds, at the harsh level only. The moderate level was not run with this servo version.</li>
+  </ul>
+  <p>The fix changed no count in the ordinary version of the same check, where the servo is not fooled. The Rung 25 test itself was run before the fix and was not rerun. This remains an open failure on arms.</p>
+</section>
+
+<section>
+  <h2><span class="num">9</span>Discussion</h2>
+  <p><strong>What the evidence supports, in simulation:</strong></p>
+  <ul>
+    <li>One procedure, with models trained separately for each body, passed its accuracy and false-repair bars on 12 set-ups. It did so with the onset hidden and with moderate sensor offset, drift and delay in the readings.</li>
+    <li>Requiring three body verdicts in a row fixed the slow weak leg on G1. On the same walks it also lowered false repairs on known world events, from 13/150 (8.7%) to 6/150 (4.0%) grounded.</li>
+    <li>Without the Rung 25 changes, the earlier method does not survive these sensor errors on most bodies. Which of the two changes matters more is not known.</li>
+    <li>Fast drift breaks the method on arms during long runs: 73 of 108 harsh runs (67.6%) got a false repair.</li>
+    <li>In a small exploratory check, the arms fail when the servo also believes the harsh joint offset.</li>
+  </ul>
+  <p><strong>What the evidence does not support:</strong></p>
+  <ul>
+    <li>Anything about a real robot, or that the method is ready for one.</li>
+    <li>That the sensor errors used here match these robots' real sensors.</li>
+    <li>That the method works over hours of drift, or when the joint servo itself uses the faulty reading.</li>
+    <li>That one trained model transfers between robots. Each body has its own models and classifier.</li>
+    <li>That the method says which leg or joint is at fault. That was not tested in these rungs.</li>
+    <li>Early warning. The method confirms a fault some time after it starts. On G1 in Rung 22 the median was about 88 s for a weak leg growing over 120 s.</li>
+    <li>That the start-up check alone produced Rung 25's gain.</li>
+  </ul>
+  <p>Each step from Rung 20 to Rung 25 bought something and added an assumption. Re-checking stopped early, mild verdicts from settling the case, but it costs time. The start-up check is meant to handle fixed offsets and delays, but it assumes a healthy start and does not follow drift. The remaining failures sit where those assumptions break: drift after start-up, a fault present at start-up, and a servo that shares the faulty sensor.</p>
+</section>
+
+<section>
+  <h2><span class="num">10</span>Limits</h2>
+  <div class="limitation"><div class="n">1</div><p><strong>Simulation only.</strong> One simulator, flat ground, one walking policy per legged body. Nothing ran on a real robot.</p></div>
+  <div class="limitation"><div class="n">2</div><p><strong>Seen faults only.</strong> Clean, single faults of the same kinds and sizes as in training. One change per episode, and it stays.</p></div>
+  <div class="limitation"><div class="n">3</div><p><strong>Error sizes are assumptions.</strong> They are mostly training ranges from other work, not measurements of these robots. Drift is a straight line, and its size has no source. Delay is constant within a run apart from jitter, and shared by all joints. No readings are dropped.</p></div>
+  <div class="limitation"><div class="n">4</div><p><strong>Controllers and servos read clean values.</strong> The one check where they did not (Section 8.2) failed on all six arms.</p></div>
+  <div class="limitation"><div class="n">5</div><p><strong>The robot must be healthy, or clearly faulty, at start-up.</strong> There is no factory record to compare with.</p></div>
+  <div class="limitation"><div class="n">6</div><p><strong>&ldquo;Grounded&rdquo; is not a measured noise level for every channel.</strong> Only joint position and gravity direction were set from recordings of a real G1, as upper bounds.</p></div>
+  <div class="limitation"><div class="n">7</div><p><strong>Arms:</strong> obstacle contact is a ball on a spring, without friction. There is no real grasping. Faults hit only the first four joints.</p></div>
+  <div class="limitation"><div class="n">8</div><p><strong>Short normal operation.</strong> 36 hours of normal operation is short. One false repair in 35.8 hours does not give a precise long-term rate.</p></div>
+  <div class="limitation"><div class="n">9</div><p><strong>Small samples.</strong> 30 episodes per type and body, so per-type rates are uncertain. The error levels share episodes, so they are not independent evidence.</p></div>
+  <div class="limitation"><div class="n">10</div><p><strong>Rungs 21 and 22 only:</strong> body linear velocity came from the simulator, with noise added.</p></div>
+</section>
+
+<section>
+  <h2><span class="num">11</span>Next steps (proposals, not commitments)</h2>
+  <ul>
+    <li>Follow slow drift without learning to ignore a slowly growing fault. One option is to re-measure offsets at rest. Another is to compare against a stored factory record.</li>
+    <li>Test properly, with new pre-registered bars, the case where the servo also believes the wrong reading.</li>
+    <li>Then test on a real robot arm. That would replace the assumed offset, drift and delay with measured ones.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">12</span>Reproducibility</h2>
+  <ul>
+    <li><strong>Repository:</strong> <code>probnotas/self-model-research</code>, branch <code>claude/surprise-attribution-experiment-ivcvjp</code>.</li>
+  </ul>
+
+  <figure>
+    <div class="tw wrap-text"><table>
+      <thead><tr><th>Rung</th><th>Folder</th><th>Pre-registration</th><th>Results</th><th>Test seeds from</th><th>Run on</th></tr></thead>
+      <tbody>
+        <tr><td>21</td><td><code>rung21_g1_grounded/</code></td><td><code>43e2c12</code></td><td><code>641af40</code></td><td>2,300,000</td><td>one rented A40, about 0.8 hours</td></tr>
+        <tr><td>22</td><td><code>rung22_g1_recheck/</code></td><td><code>5f404f8</code></td><td><code>fbed68e</code></td><td>2,500,000</td><td>one rented A40, about 0.9 hours</td></tr>
+        <tr><td>23</td><td><code>rung23_12bodies/</code></td><td><code>cbb45a7</code></td><td><code>c4c1dcd</code></td><td>5,000,000</td><td>three A40s, about 3.4 GPU-hours</td></tr>
+        <tr><td>24</td><td><code>rung24_12bodies_unprompted/</code></td><td><code>fda850a</code></td><td><code>44bb605</code></td><td>6,000,000</td><td>a Mac, CPU only</td></tr>
+        <tr><td>25</td><td><code>rung25_drift_delay/</code></td><td><code>2074bd3</code></td><td><code>f117ae9</code>, corrected in <code>9c7246b</code></td><td>7,000,000</td><td>a Mac, CPU only</td></tr>
+      </tbody>
+    </table></div>
+    <figcaption><b>Table 16.</b> Code, commits, seeds and hardware for each rung.</figcaption>
+  </figure>
+
+  <ul>
+    <li><strong>Software:</strong> MuJoCo and MuJoCo Playground 0.2.0, JAX, and Brax PPO for the walking policies. Arm models come from MuJoCo Menagerie.</li>
+    <li><strong>Rung 25 checks:</strong> checksums of 62 frozen files matched before and after the test. A separately written recount gave the same counts on all 12 bodies and three levels.</li>
+    <li><strong>Files:</strong> <code>PREREG.md</code> and <code>RESULTS.md</code> in each folder. Results are in <code>results/test21.json</code>, <code>results/test22.json</code>, and per-body JSON files for Rungs 23 to 25. Rung 25 also has <code>results/summary_test.json</code>, <code>extra_*.json</code> (Section 8.1) and <code>servo_*.json</code> (Section 8.2).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Sources for error sizes</h2>
+  <p>These are the sources for the Rung 25 error sizes in Section 3.4. They are not a review of related work. Each was opened, and its title and first author were checked. The quantities cited were found in each, except where noted.</p>
+  <ul>
+    <li>[S1] L. Liu et al. <em>HoloMotion-2 Technical Report.</em> arXiv:2611.41643. <a href="https://arxiv.org/pdf/2611.41643" target="_blank" rel="noopener" style="overflow-wrap:anywhere">https://arxiv.org/pdf/2611.41643</a></li>
+    <li>[S2] F. Al-Hafez et al. <em>LocoMuJoCo: A Comprehensive Imitation Learning Benchmark for Whole-Body Control.</em> arXiv:2611.26293. <a href="https://arxiv.org/pdf/2611.26293" target="_blank" rel="noopener" style="overflow-wrap:anywhere">https://arxiv.org/pdf/2611.26293</a></li>
+    <li>[S3] S. Katayama et al. <em>Learning Bipedal Locomotion on Gear-Driven Humanoid Robot Using Foot-Mounted IMUs.</em> arXiv:2504.00614. <a href="https://arxiv.org/pdf/2504.00614" target="_blank" rel="noopener" style="overflow-wrap:anywhere">https://arxiv.org/pdf/2504.00614</a></li>
+    <li>[S4] Bosch Sensortec. <em>BMI088 product flyer.</em> <a href="https://www.bosch-sensortec.com/media/boschsensortec/downloads/product_flyer/bst-bmi088-fl000.pdf" target="_blank" rel="noopener" style="overflow-wrap:anywhere">https://www.bosch-sensortec.com/media/boschsensortec/downloads/product_flyer/bst-bmi088-fl000.pdf</a></li>
+    <li>[S5] H. Zhang et al. <em>SLIM: Sim-to-Real Legged Instructive Manipulation via Long-Horizon Visuomotor Learning.</em> arXiv:2501.09905. <a href="https://arxiv.org/pdf/2501.09905" target="_blank" rel="noopener" style="overflow-wrap:anywhere">https://arxiv.org/pdf/2501.09905</a>. It reports measured latencies on a Go1 system. The 10 ms value was not found stated directly.</li>
+    <li>[S6] A. B. Hu et al. <em>What Matters for Sim-to-Real Locomotion on Your Newly Built Humanoid.</em> arXiv:2612.03747. <a href="https://arxiv.org/pdf/2612.03747" target="_blank" rel="noopener" style="overflow-wrap:anywhere">https://arxiv.org/pdf/2612.03747</a>. Its training table gives sensor and IMU delays. The 5 ms moderate value for the extra IMU delay was not found stated directly.</li>
+    <li>[S7] C. S. Imai et al. <em>Vision-Guided Quadrupedal Locomotion in the Wild with Multi-Modal Delay Randomization.</em> arXiv:2109.14549. <a href="https://arxiv.org/pdf/2109.14549" target="_blank" rel="noopener" style="overflow-wrap:anywhere">https://arxiv.org/pdf/2109.14549</a>. Its table gives latency with standard deviations on a real robot. The 1 ms and 2 ms values were not checked against it.</li>
+  </ul>
+</section>
+
+<div class="paper-foot">
+  <span class="series-label">Self Model Research</span>
+  <ol class="series">
+    <li><span class="rung">Rung 1</span><a href="planner-hides-the-model.html">The Planner Hides the Model</a></li>
+    <li><span class="rung">Rung 2</span><a href="wrong-model-worse-than-none.html">A Wrong Model Is Worse Than None</a></li>
+    <li><span class="rung">Rung 3</span><a href="surprise-has-a-signature.html">Surprise Has a Signature</a></li>
+    <li><span class="rung">Rung 4</span><a href="the-margin-was-rigid.html">The Margin Was Rigid</a></li>
+    <li><span class="rung">Rung 5</span><a href="an-arc-of-elimination.html">An Arc of Elimination</a></li>
+    <li><span class="rung">Rung 6</span><a href="the-quiet-body.html">The Quiet Body</a></li>
+    <li><span class="rung">Rung 7</span><a href="why-prediction-error-falls.html">Why Prediction Error Falls When the Body Changes</a></li>
+    <li><span class="rung">Rung 8</span><a href="body-or-world.html">Body or World? Two Negative Results</a></li>
+    <li><span class="rung">Rung 9</span><a href="learning-without-forgetting.html">Learning a New Setting Without Forgetting the Old One</a></li>
+    <li><span class="rung">Rung 10</span><a href="notice-and-blame.html">Can a Simulated Humanoid Notice a Change and Blame the Right Cause?</a></li>
+    <li aria-current="page"><span class="rung">Rung 11</span><span class="current">From One Humanoid to Twelve Bodies: Noticing a Change and Blaming the Right Cause <em>(this report)</em></span></li>
+  </ol>
+</div>
+</article>
+
+<footer>
+  <section class="band">
+    <canvas class="band-canvas" aria-hidden="true"></canvas>
+    <div class="band-inner">
+
+      <nav class="band-links">
+        <a href="index.html">Home</a>
+        <a href="notes.html">Research</a>
+        <a href="mailto:viranium.labs@gmail.com">Contact</a>
+      </nav>
+
+      <div class="band-foot">
+        <a class="band-logo" href="index.html"><img src="assets/logo.png" alt="EPI Labs"></a>
+        <div class="band-end">
+          <p class="band-tag">&#12302; Publish the limit, not the promise. &#12303;</p>
+          <p class="copyright">EPI Labs &copy; 2026</p>
+        </div>
+      </div>
+
+    </div>
+  </section>
+</footer>
+
+</body>
+</html>
